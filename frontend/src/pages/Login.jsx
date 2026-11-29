@@ -850,7 +850,7 @@ const Login = () => {
                 </button>
                 <p className="text-center text-[11px] leading-relaxed text-slate-400">7 days free · No payment details needed</p>
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-center text-[11px] font-semibold leading-relaxed text-amber-900">
-                  Demo access ends after 7 days. Contact the administrator to activate your account. Monthly charge: <strong>Rs. 2,500/month</strong>. For a concession, please contact the administrator.
+                  Demo access ends after 7 days. Contact the administrator to activate your account. Monthly charge: <strong>Rs. 2,000/month</strong>. For a concession, please contact the administrator.
                 </p>
               </form>
             ) : (
@@ -868,7 +868,7 @@ const Login = () => {
                   ))}
                   <p className="mt-3 text-[11px] leading-relaxed text-emerald-900">Save the password now. It is shown only in this assistant and is not emailed. Your demo expires {new Date(demoResult.expiresAt).toLocaleDateString()}.</p>
                   <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-semibold leading-relaxed text-amber-900">
-                    After the 7-day demo, access will end. Contact the administrator to activate your account. Monthly charge: <strong>Rs. 2,500/month</strong>. For a concession, please contact the administrator.
+                    After the 7-day demo, access will end. Contact the administrator to activate your account. Monthly charge: <strong>Rs. 2,000/month</strong>. For a concession, please contact the administrator.
                   </p>
                 </div>
                 <button type="button" onClick={handleContinueDemo} disabled={openingDemo} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 text-sm font-black text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 disabled:opacity-60">
