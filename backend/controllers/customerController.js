@@ -1219,7 +1219,7 @@ const getCustomerById = async (
       await Customer.findOne({
         _id: req.params.id,
         shopId: req.shopId
-      }).select(CUSTOMER_MEDIA_SELECT);
+      }).select(`${CUSTOMER_MEDIA_SELECT} +fingerprintFinger +guarantor1.fingerprintFinger +guarantor2.fingerprintFinger`);
 
     if (!customer) {
       return res.status(404).json({

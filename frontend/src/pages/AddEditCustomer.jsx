@@ -40,6 +40,7 @@ const EMPTY_GUARANTOR = {
   addedAt: null,
   fingerprintFmd: '',
   fingerprintImage: '',
+  fingerprintFinger: '',
   fingerprintCapturedAt: null,
   liveImage: '',
   liveImageCapturedAt: null,
@@ -71,6 +72,7 @@ const AddEditCustomer = () => {
     // CUSTOMER FINGERPRINT
     fingerprintFmd: '',
     fingerprintImage: '',
+    fingerprintFinger: '',
     fingerprintCapturedAt: null,
 
     // CUSTOMER LIVE CAMERA PHOTO
@@ -181,6 +183,7 @@ const AddEditCustomer = () => {
           ...(data.guarantor1 || {}),
           fingerprintFmd: data.guarantor1?.fingerprintFmd || '',
           fingerprintImage: data.guarantor1?.fingerprintImage || '',
+          fingerprintFinger: data.guarantor1?.fingerprintFinger || '',
           fingerprintCapturedAt: data.guarantor1?.fingerprintCapturedAt || null,
           liveImage: data.guarantor1?.liveImage || '',
           liveImageCapturedAt: data.guarantor1?.liveImageCapturedAt || null,
@@ -191,6 +194,7 @@ const AddEditCustomer = () => {
           ...(data.guarantor2 || {}),
           fingerprintFmd: data.guarantor2?.fingerprintFmd || '',
           fingerprintImage: data.guarantor2?.fingerprintImage || '',
+          fingerprintFinger: data.guarantor2?.fingerprintFinger || '',
           fingerprintCapturedAt: data.guarantor2?.fingerprintCapturedAt || null,
           liveImage: data.guarantor2?.liveImage || '',
           liveImageCapturedAt: data.guarantor2?.liveImageCapturedAt || null,
@@ -211,6 +215,7 @@ const AddEditCustomer = () => {
           notes: data.notes || '',
           fingerprintFmd: data.fingerprintFmd || '',
           fingerprintImage: data.fingerprintImage || '',
+          fingerprintFinger: data.fingerprintFinger || '',
           fingerprintCapturedAt: data.fingerprintCapturedAt || null,
           liveImage: data.liveImage || '',
           liveImageCapturedAt: data.liveImageCapturedAt || null,
@@ -332,6 +337,13 @@ const AddEditCustomer = () => {
 
   const captureFingerprint = async (personType) => {
     if (activeFingerprint) return;
+    const selectedFinger = personType === 'customer'
+      ? formData.fingerprintFinger
+      : formData[personType]?.fingerprintFinger;
+    if (!selectedFinger) {
+      toast.error('Fingerprint capture se pehle left hand ka finger select karein.');
+      return;
+    }
 
     try {
       setErrorMsg('');
@@ -380,6 +392,7 @@ const AddEditCustomer = () => {
           ...prev,
           fingerprintFmd: data.fmd,
           fingerprintImage: data.image,
+          fingerprintFinger: selectedFinger,
           fingerprintCapturedAt: data.capturedAt,
         }));
       } else if (personType === 'guarantor1') {
@@ -389,6 +402,7 @@ const AddEditCustomer = () => {
             ...prev.guarantor1,
             fingerprintFmd: data.fmd,
             fingerprintImage: data.image,
+            fingerprintFinger: selectedFinger,
             fingerprintCapturedAt: data.capturedAt,
           },
         }));
@@ -399,6 +413,7 @@ const AddEditCustomer = () => {
             ...prev.guarantor2,
             fingerprintFmd: data.fmd,
             fingerprintImage: data.image,
+            fingerprintFinger: selectedFinger,
             fingerprintCapturedAt: data.capturedAt,
           },
         }));
@@ -761,22 +776,26 @@ const AddEditCustomer = () => {
     const isError = status === 'error';
 
     let fingerprintImage = '';
+    let fingerprintFinger = '';
     let fingerprintCapturedAt = null;
     let liveImage = '';
     let liveImageCapturedAt = null;
 
     if (personType === 'customer') {
       fingerprintImage = formData.fingerprintImage || '';
+      fingerprintFinger = formData.fingerprintFinger || '';
       fingerprintCapturedAt = formData.fingerprintCapturedAt || null;
       liveImage = formData.liveImage || '';
       liveImageCapturedAt = formData.liveImageCapturedAt || null;
     } else if (personType === 'guarantor1') {
       fingerprintImage = formData.guarantor1?.fingerprintImage || '';
+      fingerprintFinger = formData.guarantor1?.fingerprintFinger || '';
       fingerprintCapturedAt = formData.guarantor1?.fingerprintCapturedAt || null;
       liveImage = formData.guarantor1?.liveImage || '';
       liveImageCapturedAt = formData.guarantor1?.liveImageCapturedAt || null;
     } else if (personType === 'guarantor2') {
       fingerprintImage = formData.guarantor2?.fingerprintImage || '';
+      fingerprintFinger = formData.guarantor2?.fingerprintFinger || '';
       fingerprintCapturedAt = formData.guarantor2?.fingerprintCapturedAt || null;
       liveImage = formData.guarantor2?.liveImage || '';
       liveImageCapturedAt = formData.guarantor2?.liveImageCapturedAt || null;
@@ -784,6 +803,29 @@ const AddEditCustomer = () => {
 
     return (
       <div className="mt-5 border border-slate-200/80 rounded-3xl p-5 bg-slate-50/70 space-y-4">
+        <label className="block max-w-sm text-xs font-bold text-slate-700">
+          Left hand finger <span className="text-rose-500">*</span>
+          <select
+            value={fingerprintFinger}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (personType === 'customer') {
+                setFormData((prev) => ({ ...prev, fingerprintFinger: value }));
+              } else {
+                setFormData((prev) => ({ ...prev, [personType]: { ...prev[personType], fingerprintFinger: value } }));
+              }
+            }}
+            disabled={isScanning}
+            className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="">Select finger</option>
+            <option value="left_thumb">Left thumb</option>
+            <option value="left_index">Left index finger</option>
+            <option value="left_middle">Left middle finger</option>
+            <option value="left_ring">Left ring finger</option>
+            <option value="left_little">Left little finger</option>
+          </select>
+        </label>
         
         {/* FINGERPRINT ACTION ROW */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
