@@ -103,7 +103,7 @@ const customerSchema = new mongoose.Schema(
 
     fingerprintFinger: {
       type: String,
-      enum: ['left_thumb', 'left_index', 'left_middle', 'left_ring', 'left_little', null],
+      enum: ['left_thumb', 'left_index', 'left_middle', 'left_ring', 'left_little', 'right_thumb', 'right_index', 'right_middle', 'right_ring', 'right_little', null],
       default: null,
       select: false,
     },
@@ -209,7 +209,7 @@ const customerSchema = new mongoose.Schema(
 
       fingerprintFinger: {
         type: String,
-        enum: ['left_thumb', 'left_index', 'left_middle', 'left_ring', 'left_little', null],
+        enum: ['left_thumb', 'left_index', 'left_middle', 'left_ring', 'left_little', 'right_thumb', 'right_index', 'right_middle', 'right_ring', 'right_little', null],
         default: null,
         select: false,
       },
@@ -316,7 +316,7 @@ const customerSchema = new mongoose.Schema(
 
       fingerprintFinger: {
         type: String,
-        enum: ['left_thumb', 'left_index', 'left_middle', 'left_ring', 'left_little', null],
+        enum: ['left_thumb', 'left_index', 'left_middle', 'left_ring', 'left_little', 'right_thumb', 'right_index', 'right_middle', 'right_ring', 'right_little', null],
         default: null,
         select: false,
       },

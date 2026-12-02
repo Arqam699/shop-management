@@ -100,6 +100,11 @@ const AddEditCustomer = () => {
     guarantor1: 'idle',
     guarantor2: 'idle',
   });
+  const [fingerprintHand, setFingerprintHand] = useState({
+    customer: 'left',
+    guarantor1: 'left',
+    guarantor2: 'left',
+  });
 
   const [fingerprintMessage, setFingerprintMessage] = useState({
     customer: '',
@@ -222,6 +227,11 @@ const AddEditCustomer = () => {
           guarantor1,
           guarantor2,
         });
+        setFingerprintHand({
+          customer: data.fingerprintFinger?.startsWith('right_') ? 'right' : 'left',
+          guarantor1: guarantor1.fingerprintFinger?.startsWith('right_') ? 'right' : 'left',
+          guarantor2: guarantor2.fingerprintFinger?.startsWith('right_') ? 'right' : 'left',
+        });
 
         setFingerprintStatus({
           customer:
@@ -341,7 +351,7 @@ const AddEditCustomer = () => {
       ? formData.fingerprintFinger
       : formData[personType]?.fingerprintFinger;
     if (!selectedFinger) {
-      toast.error('Fingerprint capture se pehle left hand ka finger select karein.');
+      toast.error('Fingerprint capture se pehle hand aur finger select karein.');
       return;
     }
 
@@ -434,6 +444,36 @@ const AddEditCustomer = () => {
     } finally {
       setActiveFingerprint(null);
     }
+  };
+
+  const clearFingerprintCapture = (personType, clearFinger = true) => {
+    if (personType === 'customer') {
+      setFormData((prev) => ({
+        ...prev,
+        ...(clearFinger ? { fingerprintFinger: '' } : {}),
+        fingerprintFmd: '',
+        fingerprintImage: '',
+        fingerprintCapturedAt: null,
+      }));
+    } else {
+      setFormData((prev) => ({
+        ...prev,
+        [personType]: {
+          ...prev[personType],
+          ...(clearFinger ? { fingerprintFinger: '' } : {}),
+          fingerprintFmd: '',
+          fingerprintImage: '',
+          fingerprintCapturedAt: null,
+        },
+      }));
+    }
+    setFingerprintStatus((prev) => ({ ...prev, [personType]: 'idle' }));
+    setFingerprintMessage((prev) => ({
+      ...prev,
+      [personType]: clearFinger
+        ? 'Purana fingerprint clear ho gaya. Naya finger select karke capture karein.'
+        : 'Finger selection change hui; naya fingerprint capture karein.',
+    }));
   };
 
   // =========================================================
@@ -804,11 +844,32 @@ const AddEditCustomer = () => {
     return (
       <div className="mt-5 border border-slate-200/80 rounded-3xl p-5 bg-slate-50/70 space-y-4">
         <label className="block max-w-sm text-xs font-bold text-slate-700">
-          Left hand finger <span className="text-rose-500">*</span>
+          Hand and finger <span className="text-rose-500">*</span>
+          <div className="mt-1 grid max-w-sm grid-cols-2 gap-2" role="group" aria-label="Choose one hand">
+            {['left', 'right'].map((hand) => (
+              <button
+                key={hand}
+                type="button"
+                aria-pressed={fingerprintHand[personType] === hand}
+                disabled={isScanning}
+                onClick={() => {
+                  if (fingerprintHand[personType] === hand) return;
+                  setFingerprintHand((prev) => ({ ...prev, [personType]: hand }));
+                  clearFingerprintCapture(personType);
+                }}
+                className={`rounded-xl border px-3 py-2 text-sm font-bold capitalize ${fingerprintHand[personType] === hand ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-300 bg-white text-slate-600'}`}
+              >
+                {hand} hand
+              </button>
+            ))}
+          </div>
           <select
             value={fingerprintFinger}
             onChange={(event) => {
               const value = event.target.value;
+              if (value !== fingerprintFinger && (fingerprintImage || (personType === 'customer' ? formData.fingerprintFmd : formData[personType]?.fingerprintFmd))) {
+                clearFingerprintCapture(personType, false);
+              }
               if (personType === 'customer') {
                 setFormData((prev) => ({ ...prev, fingerprintFinger: value }));
               } else {
@@ -816,14 +877,14 @@ const AddEditCustomer = () => {
               }
             }}
             disabled={isScanning}
-            className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="mt-2 block w-full max-w-sm rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
           >
-            <option value="">Select finger</option>
-            <option value="left_thumb">Left thumb</option>
-            <option value="left_index">Left index finger</option>
-            <option value="left_middle">Left middle finger</option>
-            <option value="left_ring">Left ring finger</option>
-            <option value="left_little">Left little finger</option>
+            <option value="">Select {fingerprintHand[personType]} hand finger</option>
+            <option value={`${fingerprintHand[personType]}_thumb`}>{fingerprintHand[personType]} thumb</option>
+            <option value={`${fingerprintHand[personType]}_index`}>{fingerprintHand[personType]} index finger</option>
+            <option value={`${fingerprintHand[personType]}_middle`}>{fingerprintHand[personType]} middle finger</option>
+            <option value={`${fingerprintHand[personType]}_ring`}>{fingerprintHand[personType]} ring finger</option>
+            <option value={`${fingerprintHand[personType]}_little`}>{fingerprintHand[personType]} little finger</option>
           </select>
         </label>
         
@@ -859,7 +920,9 @@ const AddEditCustomer = () => {
 
           <button
             type="button"
-            onClick={() => captureFingerprint(personType)}
+            onClick={() => (isCaptured
+              ? clearFingerprintCapture(personType)
+              : captureFingerprint(personType))}
             disabled={isScanning || !!activeFingerprint || cameraOpen}
             className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all shadow-sm ${
               isCaptured
