@@ -13,6 +13,21 @@ const customerSchema = new mongoose.Schema(
       type: String,
     },
 
+    // Manually managed customer risk flag; never derived from payment history.
+    isDefaulter: {
+      type: Boolean,
+      default: false,
+    },
+    defaulterReason: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    defaulterMarkedAt: {
+      type: Date,
+      default: null,
+    },
+
     // ==========================================
     // CUSTOMER BASIC INFORMATION
     // ==========================================

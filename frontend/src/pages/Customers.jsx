@@ -53,7 +53,9 @@ const Customers = () => {
 
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [defaulterUpdatingId, setDefaulterUpdatingId] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [defaultersOnly, setDefaultersOnly] = useState(false);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [page, setPage] = useState(1);
@@ -159,6 +161,7 @@ const Customers = () => {
     filterPreset,
     customStartDate,
     customEndDate,
+    defaultersOnly,
   ]);
 
   // =====================================================
@@ -475,6 +478,40 @@ const Customers = () => {
     }
   };
 
+  const toggleDefaulterStatus = async (customer) => {
+    if (defaulterUpdatingId) return;
+    const nextStatus = !customer.isDefaulter;
+    const markedAt = nextStatus
+      ? customer.defaulterMarkedAt || new Date().toISOString()
+      : null;
+    setDefaulterUpdatingId(customer._id);
+    try {
+      const response = await api.put(`/customers/${customer._id}`, {
+        isDefaulter: nextStatus,
+        defaulterReason: nextStatus ? customer.defaulterReason || '' : '',
+        defaulterMarkedAt: markedAt,
+      });
+      if (!response.data?.success) {
+        throw new Error(response.data?.message || 'Could not update defaulter status.');
+      }
+      setCustomers((prev) => prev.map((item) => (
+        String(item._id) === String(customer._id)
+          ? {
+              ...item,
+              isDefaulter: nextStatus,
+              defaulterReason: nextStatus ? customer.defaulterReason || '' : '',
+              defaulterMarkedAt: markedAt,
+            }
+          : item
+      )));
+      toast.success(nextStatus ? 'Customer manually marked as defaulter.' : 'Defaulter status removed.');
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || 'Could not update defaulter status.');
+    } finally {
+      setDefaulterUpdatingId(null);
+    }
+  };
+
   // =====================================================
   // DATE FILTER
   // =====================================================
@@ -539,7 +576,7 @@ const Customers = () => {
       matchesMobileSearch(phone, term) ||
       matchesCnicSearch(cnic, termNormalized);
 
-      return matchesSearch && isDateInFilter(customer?.createdAt);
+      return matchesSearch && isDateInFilter(customer?.createdAt) && (!defaultersOnly || customer?.isDefaulter);
     }),
     [
       customers,
@@ -547,6 +584,7 @@ const Customers = () => {
       filterPreset,
       customStartDate,
       customEndDate,
+      defaultersOnly,
     ]
   );
 
@@ -617,6 +655,14 @@ const Customers = () => {
                   Customer ID: <span className="text-blue-400 font-black">{customer?.customerId || '-'}</span> • Mobile: {customer?.mobileNumber || '-'}
                 </p>
                 <p className="text-xs text-slate-400 font-semibold mt-0.5">Referred by: <span className="text-white font-black">{customer?.referredBy || '-'}</span></p>
+                {customer?.isDefaulter && (
+                  <span
+                    className="mt-2 inline-flex items-center rounded-full border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-rose-300 print:hidden"
+                    title={customer.defaulterReason || 'Manually marked as defaulter'}
+                  >
+                    Defaulter{customer.defaulterReason ? ` · ${customer.defaulterReason}` : ''}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -804,6 +850,12 @@ const Customers = () => {
                     <InfoBox label="Father's Name" value={customer.fatherName} />
                     <InfoBox label="Occupation" value={customer.occupation} />
                     <InfoBox label="Customer ID" value={customer.customerId} highlight />
+                    {customer.isDefaulter && (
+                      <InfoBox
+                        label="Defaulter Status"
+                        value={`${customer.defaulterReason || 'Manually marked'}${customer.defaulterMarkedAt ? ` · ${formatDateTime(customer.defaulterMarkedAt).date}` : ''}`}
+                      />
+                    )}
                     <InfoBox label="CNIC" value={customer.cnic} />
                     <InfoBox label="Mobile Number" value={customer.mobileNumber} />
                     <InfoBox label="Alternate Mobile" value={customer.alternateMobileNumber} />
@@ -1232,9 +1284,17 @@ const Customers = () => {
       render: (customer) => (
         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <div className="min-w-0">
-            <span className="block font-black text-slate-900">
+            <span className={`block font-black ${customer.isDefaulter ? 'text-rose-700' : 'text-slate-900'}`}>
               {customer.fullName}
             </span>
+            {customer.isDefaulter && (
+              <span
+                className="mt-1 inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-rose-700"
+                title={customer.defaulterReason || 'Manually marked as defaulter'}
+              >
+                Defaulter
+              </span>
+            )}
             {customer.referredBy && (
               <span className="mt-0.5 block text-[10px] font-semibold text-slate-500">
                 Referred by: {customer.referredBy}
@@ -1305,9 +1365,23 @@ const Customers = () => {
       headerClassName:
         'px-6 py-4 text-center',
       className:
-        'px-6 py-4 text-center whitespace-nowrap',
+        'px-4 py-4 text-center whitespace-nowrap',
       render: (customer) => (
         <div className="flex items-center justify-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => toggleDefaulterStatus(customer)}
+            disabled={Boolean(defaulterUpdatingId)}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-black transition-colors disabled:opacity-50 ${
+              customer.isDefaulter
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+            }`}
+            title={customer.isDefaulter ? 'Remove defaulter status' : 'Mark as defaulter'}
+          >
+            {defaulterUpdatingId === customer._id && <Loader2 className="h-3 w-3 animate-spin" />}
+            {customer.isDefaulter ? 'Remove Defaulter' : 'Mark Defaulter'}
+          </button>
           <Link
             to={`/customers/edit/${customer._id}`}
             className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors inline-flex"
@@ -1343,7 +1417,8 @@ const Customers = () => {
     },
   ];
 
-  const getCustomerRowClassName = () => 'transition-colors hover:bg-slate-50/80';
+  const getCustomerRowClassName = (customer) =>
+    `transition-colors hover:bg-slate-50/80 ${customer?.isDefaulter ? 'bg-rose-50/40' : ''}`;
 
   // =====================================================
   // CUSTOMER LIST RENDER
@@ -1362,6 +1437,16 @@ const Customers = () => {
             className="w-full h-11 border border-slate-200 rounded-xl pl-11 pr-4 text-xs sm:text-sm font-medium focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
           />
         </div>
+
+        <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={defaultersOnly}
+            onChange={(event) => setDefaultersOnly(event.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+          />
+          Show manually marked defaulters only
+        </label>
 
 
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-t border-slate-100 pt-3">

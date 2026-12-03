@@ -38,6 +38,7 @@ const CustomerDetails = () => {
 
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
+  const [defaultersOnly, setDefaultersOnly] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // =========================================================
@@ -240,9 +241,9 @@ const getPaymentScore = (customer) => {
   // =========================================================
   const filteredCustomers = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return customers;
-
     return customers.filter((customer) => {
+      if (defaultersOnly && !customer?.isDefaulter) return false;
+      if (!query) return true;
       const searchableValues = [
         getCustomerId(customer),
         getName(customer),
@@ -266,7 +267,7 @@ const getPaymentScore = (customer) => {
         matchesCnicSearch(getCNIC(customer), query)
       );
     });
-  }, [customers, search]);
+  }, [customers, search, defaultersOnly]);
 
   // =========================================================
   // OPEN CUSTOMER
@@ -364,7 +365,17 @@ const getPaymentScore = (customer) => {
           )}
         </div>
 
-        {search && (
+        <label className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={defaultersOnly}
+            onChange={(event) => setDefaultersOnly(event.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+          />
+          Show manually marked defaulters only
+        </label>
+
+        {(search || defaultersOnly) && (
           <div className="mt-3 text-xs font-semibold text-slate-400">
             Showing <span className="font-black text-slate-700">{filteredCustomers.length}</span> matching customer
             {filteredCustomers.length !== 1 ? 's' : ''}
@@ -478,13 +489,21 @@ const getPaymentScore = (customer) => {
                       
                       {/* Name & ID */}
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-black text-slate-900 text-base">
+                        <h3 className={`font-black text-base ${customer.isDefaulter ? 'text-rose-700' : 'text-slate-900'}`}>
                           {name || 'Unnamed Customer'}
                         </h3>
 
                         {customerId && (
                           <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
                             ID: {customerId}
+                          </span>
+                        )}
+                        {customer.isDefaulter && (
+                          <span
+                            className="text-[10px] font-black px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200"
+                            title={customer.defaulterReason || 'Manually marked as defaulter'}
+                          >
+                            DEFAULTER
                           </span>
                         )}
                       </div>

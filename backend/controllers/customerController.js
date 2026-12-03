@@ -1039,7 +1039,7 @@ const getCustomers = async (req, res) => {
 
     const customerListSelect = req.query.includeMedia === 'true'
       ? CUSTOMER_MEDIA_SELECT
-      : 'customerId fullName fatherName occupation mobileNumber cnic city address workingAddress referredBy createdAt';
+      : 'customerId fullName fatherName occupation mobileNumber cnic city address workingAddress referredBy isDefaulter defaulterReason defaulterMarkedAt createdAt';
 
     let customersQuery =
       Customer

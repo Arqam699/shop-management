@@ -311,6 +311,7 @@ const CustomerLedger = () => {
   const [customers, setCustomers] = useState([]);
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const [search, setSearch] = useState('');
+  const [defaultersOnly, setDefaultersOnly] = useState(false);
   const deferredSearch = useDeferredValue(search);
 
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -1011,9 +1012,9 @@ const getPaymentScore = (customer) => {
 
   const filteredCustomers = useMemo(() => {
     const query = deferredSearch.trim().toLowerCase();
-    if (!query) return customers;
-
     return customers.filter((customer) => {
+      if (defaultersOnly && !customer?.isDefaulter) return false;
+      if (!query) return true;
       const values = [
         customer?.customerId,
         customer?.name,
@@ -1037,7 +1038,7 @@ const getPaymentScore = (customer) => {
         matchesCnicSearch(getCNIC(customer), query)
       );
     });
-  }, [customers, deferredSearch]);
+  }, [customers, deferredSearch, defaultersOnly]);
 
   // =========================================================
   // LOAD COMPLETE LEDGER
@@ -1476,7 +1477,7 @@ const getPaymentScore = (customer) => {
                       <span className="text-[9px] uppercase tracking-wider text-slate-400 font-black block print:text-[6.5px]">
                         {isGuarantor ? 'Full Name' : 'Customer Name'}
                       </span>
-                      <p className="font-bold text-slate-900 mt-0.5 truncate">
+                      <p className={`font-bold mt-0.5 truncate ${!isGuarantor && safePerson.isDefaulter ? 'text-rose-700 print:text-slate-900' : 'text-slate-900'}`}>
                         {name || 'N/A'}
                       </p>
                     </div>
@@ -1733,6 +1734,15 @@ const getPaymentScore = (customer) => {
                 className="w-full h-11 pl-11 pr-4 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm font-medium text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
               />
             </div>
+            <label className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={defaultersOnly}
+                onChange={(event) => setDefaultersOnly(event.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+              />
+              Show manually marked defaulters only
+            </label>
           </div>
 
           <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto custom-scrollbar">
@@ -1774,9 +1784,14 @@ const getPaymentScore = (customer) => {
 
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-black text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
+                          <span className={`font-black text-sm transition-colors ${customer.isDefaulter ? 'text-rose-700 group-hover:text-rose-800' : 'text-slate-900 group-hover:text-blue-600'}`}>
                             {getCustomerName(customer) || 'Unnamed Customer'}
                           </span>
+                          {customer.isDefaulter && (
+                            <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-rose-700">
+                              Defaulter
+                            </span>
+                          )}
 
                           {customer.customerId && (
                             <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-700 text-[10px] font-black">
@@ -1901,6 +1916,19 @@ const getPaymentScore = (customer) => {
             title="Customer Profile Details"
             subtitle="Registered personal profile and contact verification"
           />
+          {ledger.customer?.isDefaulter && (
+            <div className="no-print rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-800">
+              <p className="text-xs font-black uppercase tracking-wide">Manually marked as defaulter</p>
+              {ledger.customer.defaulterReason && (
+                <p className="mt-1 text-xs font-semibold">Reason: {ledger.customer.defaulterReason}</p>
+              )}
+              {ledger.customer.defaulterMarkedAt && (
+                <p className="mt-1 text-[10px] font-semibold text-rose-600">
+                  Marked on {new Date(ledger.customer.defaulterMarkedAt).toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric' })}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* 2. GUARANTORS SECTION */}
           <div className="guarantor-section space-y-3">

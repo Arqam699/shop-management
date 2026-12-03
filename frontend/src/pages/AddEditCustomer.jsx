@@ -68,6 +68,9 @@ const AddEditCustomer = () => {
     email: '',
     referredBy: '',
     notes: '',
+    isDefaulter: false,
+    defaulterReason: '',
+    defaulterMarkedAt: null,
 
     // CUSTOMER FINGERPRINT
     fingerprintFmd: '',
@@ -223,6 +226,9 @@ const AddEditCustomer = () => {
           email: data.email || '',
           referredBy: data.referredBy || '',
           notes: data.notes || '',
+          isDefaulter: Boolean(data.isDefaulter),
+          defaulterReason: data.defaulterReason || '',
+          defaulterMarkedAt: data.defaulterMarkedAt || null,
           fingerprintFmd: data.fingerprintFmd || '',
           fingerprintImage: data.fingerprintImage || '',
           fingerprintFinger: data.fingerprintFinger || '',
@@ -752,6 +758,7 @@ const AddEditCustomer = () => {
     }
 
     const submittedAt = new Date().toISOString();
+    const normalizeFingerprintFinger = (finger) => finger || null;
     const prepareGuarantor = (guarantor) => {
       const hasDetails = [
         'name', 'fatherName', 'occupation', 'city', 'mobileNumber', 'cnic', 'relation',
@@ -760,12 +767,19 @@ const AddEditCustomer = () => {
 
       return {
         ...guarantor,
+        fingerprintFinger: normalizeFingerprintFinger(guarantor?.fingerprintFinger),
         addedAt: hasDetails ? guarantor.addedAt || submittedAt : guarantor.addedAt || null,
       };
     };
 
     const payload = {
       ...formData,
+      isDefaulter: Boolean(formData.isDefaulter),
+      defaulterReason: formData.isDefaulter ? formData.defaulterReason.trim() : '',
+      defaulterMarkedAt: formData.isDefaulter
+        ? formData.defaulterMarkedAt || submittedAt
+        : null,
+      fingerprintFinger: normalizeFingerprintFinger(formData.fingerprintFinger),
       guarantor1: prepareGuarantor(formData.guarantor1),
       guarantor2: prepareGuarantor(formData.guarantor2),
     };
@@ -1286,6 +1300,37 @@ const AddEditCustomer = () => {
                 placeholder="Name or contact of the person who referred this customer"
                 className="w-full h-11 border border-slate-200 rounded-xl px-4 text-xs sm:text-sm font-medium bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
               />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-rose-200 bg-rose-50/60 p-4">
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.isDefaulter)}
+                  onChange={(e) => setFormData((prev) => ({
+                    ...prev,
+                    isDefaulter: e.target.checked,
+                    defaulterReason: e.target.checked ? prev.defaulterReason : '',
+                    defaulterMarkedAt: e.target.checked ? prev.defaulterMarkedAt : null,
+                  }))}
+                  className="h-4 w-4 rounded border-rose-300 text-rose-600 focus:ring-rose-500"
+                />
+                <span className="text-sm font-black text-rose-800">Manually mark as defaulter</span>
+              </label>
+              {formData.isDefaulter && (
+                <div className="mt-3">
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-rose-700 mb-1.5">
+                    Reason (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.defaulterReason || ''}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, defaulterReason: e.target.value }))}
+                    placeholder="Add a short reason"
+                    className="w-full h-11 border border-rose-200 rounded-xl px-4 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10"
+                  />
+                </div>
+              )}
             </div>
           </div>
 

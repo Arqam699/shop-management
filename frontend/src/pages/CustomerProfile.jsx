@@ -1371,6 +1371,14 @@ const CustomerProfile = () => {
                     </span>
                   </div>
 
+                  {customer.isDefaulter && (
+                    <span
+                      className="mb-2 inline-flex items-center rounded-full border border-rose-400/30 bg-rose-500/15 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-rose-300"
+                      title={customer.defaulterReason || 'Manually marked as defaulter'}
+                    >
+                      Defaulter{customer.defaulterReason ? ` · ${customer.defaulterReason}` : ''}
+                    </span>
+                  )}
                   <p className="mb-1 text-[10px] font-semibold text-slate-400">
                     Added at: {formatAddedAt(customer.createdAt)}
                   </p>
@@ -1380,7 +1388,7 @@ const CustomerProfile = () => {
                     </p>
                   )}
 
-                  <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-white">
+                  <h1 className={`text-xl sm:text-2xl lg:text-3xl font-black tracking-tight ${customer.isDefaulter ? 'text-rose-300' : 'text-white'}`}>
                     {customer.fullName ||
                       'Customer Profile'}
                   </h1>
