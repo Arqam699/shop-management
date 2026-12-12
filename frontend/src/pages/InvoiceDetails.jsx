@@ -369,7 +369,10 @@ const InvoiceDetails = () => {
           invoice.plan?.duration ??
           0
   );
-  const firstScheduledInstallment = isRevisedInstallmentPlan && activePlanInstallments.length
+  // Show the next amount still due. Initial payments can exceed the first
+  // scheduled installment and be spread across later installments, so the
+  // original invoice snapshot may no longer show the current monthly amount.
+  const firstScheduledInstallment = activePlanInstallments.length
     ? unpaidActiveInstallments[0]
     : installmentSchedule.find(
         (item) => Number(item.installmentNumber) === ((downPaymentCountsAsFirstInstallment || initialPaymentCountsAsFirstInstallment) ? 2 : 1)
@@ -617,7 +620,7 @@ const InvoiceDetails = () => {
 
           {isInstallmentInvoice ? (
             <div className="flex justify-between text-emerald-600">
-              <span>Advance Payment:</span>
+              <span>Amount Received:</span>
               <span>{settings?.currency || 'PKR'} {advancePaymentAmount.toLocaleString()}</span>
             </div>
           ) : (

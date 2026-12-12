@@ -809,38 +809,52 @@ const NewSale = () => {
   const effectiveInitialInstallmentPaidAmount = Math.max(0, Number(initialInstallmentPaidAmount || 0));
   const hasInitialFirstInstallmentPayment = effectiveInitialInstallmentPaidAmount > 0;
   const firstInstallmentRemainingAfterInitialPayment = Math.max(0, roundMoney(firstInstallmentAmount - effectiveInitialInstallmentPaidAmount));
+  const firstInstallmentOverpayment = Math.max(0, roundMoney(effectiveInitialInstallmentPaidAmount - firstInstallmentAmount));
 
   const effectiveInstallmentSchedule = useMemo(() => {
     const schedule = installmentSchedule.map((item) => ({ ...item }));
-    if (!hasInitialFirstInstallmentPayment || firstInstallmentRemainingAfterInitialPayment <= 0) return schedule;
+    if (!hasInitialFirstInstallmentPayment) return schedule;
 
     const firstIndex = schedule.findIndex((item) => Number(item.installmentNumber) === initialInstallmentNumber);
     const laterInstallments = schedule.filter((item) => Number(item.installmentNumber) > initialInstallmentNumber);
     if (firstIndex < 0 || laterInstallments.length === 0) return schedule;
 
     schedule[firstIndex].amount = roundMoney(effectiveInitialInstallmentPaidAmount);
-    const centsToRedistribute = Math.round(firstInstallmentRemainingAfterInitialPayment * 100);
-    const shareCents = Math.floor(centsToRedistribute / laterInstallments.length);
-    const extraCents = centsToRedistribute % laterInstallments.length;
+    const targets = laterInstallments
+      .map((item) => schedule.findIndex((scheduleItem) => Number(scheduleItem.installmentNumber) === Number(item.installmentNumber)))
+      .filter((index) => index >= 0);
 
-    laterInstallments.forEach((item, index) => {
-      const increaseCents = shareCents + (index < extraCents ? 1 : 0);
-      const targetIndex = schedule.findIndex((scheduleItem) => Number(scheduleItem.installmentNumber) === Number(item.installmentNumber));
-      schedule[targetIndex].amount = roundMoney(Number(item.amount || 0) + increaseCents / 100);
-    });
+    if (firstInstallmentRemainingAfterInitialPayment > 0) {
+      const centsToAdd = Math.round(firstInstallmentRemainingAfterInitialPayment * 100);
+      const shareCents = Math.floor(centsToAdd / targets.length);
+      const extraCents = centsToAdd % targets.length;
+      targets.forEach((targetIndex, index) => {
+        const increaseCents = shareCents + (index < extraCents ? 1 : 0);
+        schedule[targetIndex].amount = roundMoney(Number(schedule[targetIndex].amount || 0) + increaseCents / 100);
+      });
+    } else if (firstInstallmentOverpayment > 0) {
+      const remainingBalance = Math.max(0, roundMoney(financedBalance - effectiveInitialInstallmentPaidAmount));
+      const remainingCents = Math.round(remainingBalance * 100);
+      const shareCents = Math.floor(remainingCents / targets.length);
+      const extraCents = remainingCents % targets.length;
+      targets.forEach((targetIndex, index) => {
+        schedule[targetIndex].amount = roundMoney((shareCents + (index < extraCents ? 1 : 0)) / 100);
+      });
+    }
 
     return schedule;
   }, [
     installmentSchedule,
     hasInitialFirstInstallmentPayment,
     firstInstallmentRemainingAfterInitialPayment,
+    firstInstallmentOverpayment,
     effectiveInitialInstallmentPaidAmount,
     initialInstallmentNumber,
   ]);
 
-  const shortfallRedistributedAcrossRemainingInstallments =
+  const paymentAdjustedRemainingInstallments =
     hasInitialFirstInstallmentPayment &&
-    firstInstallmentRemainingAfterInitialPayment > 0 &&
+    (firstInstallmentRemainingAfterInitialPayment > 0 || firstInstallmentOverpayment > 0) &&
     effectiveInstallmentSchedule.some((item) =>
       Number(item.installmentNumber) > initialInstallmentNumber
     );
@@ -2784,13 +2798,15 @@ if (invalidDate) {
 
                 {hasInitialFirstInstallmentPayment && (
                   <div className="rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-[11px] font-semibold text-indigo-800">
-                    Installment #{initialInstallmentNumber} received: {settings?.currency || 'PKR'} {formatMoney(effectiveInitialInstallmentPaidAmount)} of {formatMoney(firstInstallmentAmount)}.
-                    {shortfallRedistributedAcrossRemainingInstallments
+                    Installment #{initialInstallmentNumber} received: {settings?.currency || 'PKR'} {formatMoney(effectiveInitialInstallmentPaidAmount)}.
+                    {paymentAdjustedRemainingInstallments && firstInstallmentRemainingAfterInitialPayment > 0
                       ? ` The ${settings?.currency || 'PKR'} ${formatMoney(firstInstallmentRemainingAfterInitialPayment)} shortfall is spread evenly across the remaining installments.`
-                      : firstInstallmentRemainingAfterInitialPayment > 0
-                        ? ` Still due on #${initialInstallmentNumber}: ${settings?.currency || 'PKR'} ${formatMoney(firstInstallmentRemainingAfterInitialPayment)}.`
-                        : ''}
-                    {' '}Schedule below starts at installment #{initialInstallmentNumber + 1}.
+                      : paymentAdjustedRemainingInstallments && firstInstallmentOverpayment > 0
+                        ? ` The remaining balance is divided equally across the ${effectiveInstallmentSchedule.filter((item) => Number(item.installmentNumber) > initialInstallmentNumber && Number(item.amount) > 0).length} remaining installments.`
+                        : firstInstallmentRemainingAfterInitialPayment > 0
+                          ? ` Still due on #${initialInstallmentNumber}: ${settings?.currency || 'PKR'} ${formatMoney(firstInstallmentRemainingAfterInitialPayment)}.`
+                          : ''}
+                    {' '}The schedule below shows the received amount and the adjusted remaining installments.
                   </div>
                 )}
 
@@ -2814,7 +2830,6 @@ if (invalidDate) {
                 ) : (
 
                   effectiveInstallmentSchedule
-                    .filter((item) => !(hasInitialFirstInstallmentPayment && Number(item.installmentNumber) === initialInstallmentNumber))
                     .map(
                     (item, index) => (
 

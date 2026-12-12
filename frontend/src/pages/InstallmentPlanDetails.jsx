@@ -18,6 +18,7 @@ import {
   ArrowDownCircle,
   Sparkles,
   Printer,
+  Pencil,
   Wallet,
   Split,
   CircleDollarSign,
@@ -66,6 +67,10 @@ const InstallmentPlanDetails = () => {
   const [paymentDate, setPaymentDate] = useState(() => getLocalDateInputValue());
   const [balanceReductionOnly, setBalanceReductionOnly] = useState(false);
   const [paymentLoading, setPaymentLoading] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(null);
+  const [editPaymentAmount, setEditPaymentAmount] = useState('');
+  const [editPaymentDate, setEditPaymentDate] = useState('');
+  const [editPaymentLoading, setEditPaymentLoading] = useState(false);
   const [showPlanRevision, setShowPlanRevision] = useState(false);
   const [revisionDuration, setRevisionDuration] = useState('');
   const [revisionMarkupInput, setRevisionMarkupInput] = useState('');
@@ -198,13 +203,23 @@ const InstallmentPlanDetails = () => {
               paymentId: payment._id,
             }));
           const extraAmount = Number(payment?.balanceReductionAmount || 0);
-          if (entries.length && extraAmount > 0) {
-            entries.push({
-              date: payment.paymentDate || payment.createdAt,
-              amount: extraAmount,
-              extraPaid: true,
-              paymentId: `${payment._id}-extra`,
-            });
+          const paymentInstallmentNumber = Number(
+            payment?.installment?.installmentNumber ||
+            payment?.currentInstallmentNumber ||
+            payment?.installmentNumber ||
+            allocations[0]?.installmentNumber ||
+            0
+          );
+          if (extraAmount > 0 && paymentInstallmentNumber === installmentNumber) {
+            if (entries.length) {
+              entries[0].amount = roundMoney(Number(entries[0].amount || 0) + extraAmount);
+            } else {
+              entries.push({
+                date: payment.paymentDate || payment.createdAt,
+                amount: extraAmount,
+                paymentId: payment._id,
+              });
+            }
           }
           return entries;
         }
@@ -335,6 +350,43 @@ const InstallmentPlanDetails = () => {
       fetchPlan();
     }
   }, [id]);
+
+  const startEditingPayment = (payment) => {
+    if (!payment?._id) return;
+    const parsedDate = new Date(payment.paymentDate || payment.createdAt);
+    setEditingPayment(payment);
+    setEditPaymentAmount(String(payment.amount ?? ''));
+    setEditPaymentDate(getLocalDateInputValue(Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate));
+  };
+
+  const savePaymentEdit = async (event) => {
+    event.preventDefault();
+    if (!editingPayment?._id) return;
+    const amount = Number(editPaymentAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || !editPaymentDate) {
+      toast.error('Enter a valid payment amount and date.');
+      return;
+    }
+
+    setEditPaymentLoading(true);
+    try {
+      const response = await api.put(`/api/payments/${editingPayment._id}`, {
+        amount,
+        paymentDate: editPaymentDate,
+      });
+      if (!response.data?.success) {
+        toast.error(response.data?.message || 'Failed to update payment.');
+        return;
+      }
+      toast.success('Payment amount and date updated.');
+      setEditingPayment(null);
+      await fetchPlan();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update payment.');
+    } finally {
+      setEditPaymentLoading(false);
+    }
+  };
 
   // =========================================================
   // SALE / PLAN CALCULATION
@@ -2188,11 +2240,24 @@ Thank you - ${
                           )}
                           {installmentPaymentEntries.length > 0 && (
                             <div className="mt-1.5 space-y-1 border-t border-emerald-100 pt-1.5 text-[10px] font-semibold leading-4 text-slate-600">
-                              {installmentPaymentEntries.map((entry, paymentIndex) => (
-                                <div key={`${entry.paymentId || inst._id}-${paymentIndex}`}>
-                                  <div>{entry.extraPaid ? 'Extra paid' : 'Paid'} {formatDate(entry.date)}: {formatMoney(entry.amount)}</div>
-                                </div>
-                              ))}
+                              {installmentPaymentEntries.map((entry, paymentIndex) => {
+                                const entryPayment = payments.find((item) => String(item._id) === String(entry.paymentId));
+                                return (
+                                  <div key={`${entry.paymentId || inst._id}-${paymentIndex}`} className="flex items-center justify-between gap-2">
+                                    <div>{entry.extraPaid ? 'Extra paid' : 'Paid'} {formatDate(entry.date)}: {formatMoney(entry.amount)}</div>
+                                    {entryPayment && (
+                                      <button
+                                        type="button"
+                                        onClick={() => startEditingPayment(entryPayment)}
+                                        className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[9px] font-black text-blue-700 hover:bg-blue-50"
+                                        title="Edit this payment amount or date"
+                                      >
+                                        <Pencil size={10} /> Edit
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
                           )}
                         </td>
@@ -2486,6 +2551,40 @@ Thank you - ${
               <button type="button" disabled={revisionLoading || revisedRemainingBalance < 0} onClick={revisePlan} className="h-10 rounded-lg bg-indigo-600 px-4 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50">{revisionLoading ? 'Updating plan...' : 'Confirm New Plan'}</button>
             </footer>
           </section>
+        </div>
+      )}
+
+      {/* =====================================================
+          EDIT PAYMENT MODAL
+      ====================================================== */}
+
+      {editingPayment && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 backdrop-blur-sm" onKeyDown={(event) => { if (event.key === 'Escape' && !editPaymentLoading) setEditingPayment(null); }}>
+          <form onSubmit={savePaymentEdit} className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" role="dialog" aria-modal="true" aria-label="Edit installment payment">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
+              <div>
+                <h3 className="text-sm font-black text-slate-900">Edit Payment</h3>
+                <p className="mt-0.5 text-[11px] font-semibold text-slate-500">Correct the received amount or payment date.</p>
+              </div>
+              <button type="button" onClick={() => setEditingPayment(null)} disabled={editPaymentLoading} className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-slate-900 disabled:opacity-50" aria-label="Close edit payment">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="space-y-4 p-5">
+              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Paid Amount ({currency})
+                <input type="number" min="0.01" step="0.01" required value={editPaymentAmount} onChange={(event) => setEditPaymentAmount(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500" />
+              </label>
+              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Payment Date
+                <input type="date" required max={getLocalDateInputValue()} value={editPaymentDate} onChange={(event) => setEditPaymentDate(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500" />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
+              <button type="button" onClick={() => setEditingPayment(null)} disabled={editPaymentLoading} className="h-10 rounded-xl border border-slate-200 px-4 text-xs font-black text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={editPaymentLoading} className="h-10 rounded-xl bg-blue-600 px-4 text-xs font-black text-white hover:bg-blue-700 disabled:opacity-50">{editPaymentLoading ? 'Saving...' : 'Save Changes'}</button>
+            </div>
+          </form>
         </div>
       )}
 

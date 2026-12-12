@@ -88,6 +88,212 @@ const calculateInstallmentStatus = (installment) => {
   return installment;
 };
 
+const roundMoney = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+
+const updatePayment = async (req, res) => {
+  try {
+    const payment = await Payment.findOne({ _id: req.params.id, shopId: req.shopId });
+    if (!payment) return res.status(404).json({ success: false, message: 'Payment record not found.' });
+    if (payment.cashSalePayment || !payment.installmentPlan) {
+      return res.status(400).json({ success: false, message: 'Only installment plan payments can be edited here.' });
+    }
+
+    const amount = roundMoney(req.body.amount);
+    const paymentDate = new Date(req.body.paymentDate);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ success: false, message: 'Payment amount must be greater than zero.' });
+    }
+    if (!req.body.paymentDate || Number.isNaN(paymentDate.getTime()) || paymentDate > new Date()) {
+      return res.status(400).json({ success: false, message: 'Payment date must be valid and cannot be in the future.' });
+    }
+
+    const plan = await InstallmentPlan.findOne({ _id: payment.installmentPlan, shopId: req.shopId });
+    if (!plan) return res.status(404).json({ success: false, message: 'Installment plan not found.' });
+    const revisionNumber = Number(plan.revisionNumber || 0);
+    if (Number(payment.planRevision || 0) !== revisionNumber) {
+      return res.status(400).json({ success: false, message: 'Payments from an earlier plan revision cannot be edited.' });
+    }
+
+    const installments = await Installment.find({
+      shopId: req.shopId,
+      installmentPlan: plan._id,
+      revisionNumber,
+      isArchived: { $ne: true },
+    }).sort({ installmentNumber: 1 });
+    if (!installments.length) return res.status(400).json({ success: false, message: 'No active installments were found for this plan.' });
+
+    const allPayments = await Payment.find({
+      shopId: req.shopId,
+      installmentPlan: plan._id,
+      isArchived: { $ne: true },
+      $or: [
+        { planRevision: revisionNumber },
+        ...(revisionNumber === 0 ? [{ planRevision: { $exists: false } }] : []),
+      ],
+    });
+    const targetPayment = allPayments.find((item) => String(item._id) === String(payment._id));
+    if (!targetPayment) return res.status(404).json({ success: false, message: 'Active payment receipt was not found.' });
+    targetPayment.amount = amount;
+    targetPayment.paymentDate = paymentDate;
+
+    const installmentsById = new Map(installments.map((item) => [String(item._id), item]));
+    const baselineAllocations = new Map();
+    const allocationRowsFor = (receipt) => Array.isArray(receipt.allocations) ? receipt.allocations : [];
+    const getReferenceId = (value) => String(value?._id || value || '');
+
+    for (const receipt of allPayments) {
+      const rows = allocationRowsFor(receipt);
+      if (rows.length) {
+        rows.forEach((row) => {
+          const key = getReferenceId(row.installment);
+          baselineAllocations.set(key, roundMoney((baselineAllocations.get(key) || 0) + Number(row.amount || 0)));
+        });
+      } else if (!receipt.balanceReductionOnly && receipt.installment) {
+        const key = getReferenceId(receipt.installment);
+        const installment = installmentsById.get(key);
+        if (installment) {
+          const savedPayable = Number(receipt.planPayableAmountAtPayment || 0);
+          const payable = savedPayable > 0
+            ? savedPayable
+            : Number(receipt.originalInstallmentAmount || installment.amount);
+          const allocated = Math.min(Number(receipt.amount || 0), Math.max(0, payable));
+          baselineAllocations.set(key, roundMoney((baselineAllocations.get(key) || 0) + allocated));
+        }
+      }
+    }
+
+    const runningPaid = new Map();
+    for (const installment of installments) {
+      const paidBeforeReceipts = roundMoney(Number(installment.paidAmount || 0) - Number(baselineAllocations.get(String(installment._id)) || 0));
+      if (paidBeforeReceipts < -0.01) {
+        return res.status(409).json({ success: false, message: 'This plan contains legacy payment allocations that cannot be safely recalculated.' });
+      }
+      runningPaid.set(String(installment._id), Math.min(Number(installment.amount || 0), Math.max(0, paidBeforeReceipts)));
+    }
+
+    const recordedReductions = roundMoney(allPayments.reduce((sum, receipt) => sum + Number(receipt.balanceReductionAmount || 0), 0));
+    let runningReduction = roundMoney(Number(plan.balanceReduction || 0) - recordedReductions);
+    if (runningReduction < -0.01) {
+      return res.status(409).json({ success: false, message: 'This plan contains balance changes that cannot be safely recalculated.' });
+    }
+    runningReduction = Math.max(0, runningReduction);
+
+    allPayments.sort((a, b) => new Date(a.paymentDate || a.createdAt) - new Date(b.paymentDate || b.createdAt) || new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+    const paymentSnapshots = new Map();
+    for (const receipt of allPayments) {
+      const totalScheduleRemaining = roundMoney(installments.reduce((sum, item) => sum + Number(item.amount || 0) - Number(runningPaid.get(String(item._id)) || 0), 0));
+      const planBalanceBefore = Math.max(0, roundMoney(totalScheduleRemaining - runningReduction));
+      const receiptAmount = roundMoney(receipt.amount);
+      if (receiptAmount - planBalanceBefore > 0.01) {
+        return res.status(400).json({
+          success: false,
+          message: `This edit would make a later receipt exceed the remaining plan balance (${planBalanceBefore.toLocaleString('en-PK')}). Adjust the later receipt first.`,
+        });
+      }
+
+      let newAllocations = [];
+      let amountLeft = receiptAmount;
+      let reductionAmount = 0;
+      let payableAtPayment = 0;
+      if (receipt.balanceReductionOnly) {
+        reductionAmount = Math.min(amountLeft, planBalanceBefore);
+        amountLeft = roundMoney(amountLeft - reductionAmount);
+      } else {
+        const oldRows = allocationRowsFor(receipt);
+        const targetReferences = oldRows.length
+          ? oldRows.map((row) => ({ id: getReferenceId(row.installment), number: Number(row.installmentNumber || 0) }))
+          : [{ id: getReferenceId(receipt.installment), number: Number(receipt.installment?.installmentNumber || receipt.installmentNumber || 0) }];
+        const uniqueTargets = [...new Map(targetReferences.filter((target) => installmentsById.has(target.id)).map((target) => [target.id, target])).values()];
+        if (!uniqueTargets.length) {
+          return res.status(409).json({ success: false, message: 'A receipt is missing its installment reference and cannot be safely recalculated.' });
+        }
+        for (const target of uniqueTargets) {
+          const installment = installmentsById.get(target.id);
+          const previousRemaining = Math.max(0, roundMoney(Number(installment.amount || 0) - Number(runningPaid.get(target.id) || 0)));
+          if (payableAtPayment === 0) payableAtPayment = Math.min(previousRemaining, planBalanceBefore);
+          const allocationAmount = Math.min(amountLeft, previousRemaining, planBalanceBefore);
+          if (allocationAmount <= 0) continue;
+          const nextPaid = roundMoney(Number(runningPaid.get(target.id) || 0) + allocationAmount);
+          runningPaid.set(target.id, nextPaid);
+          newAllocations.push({
+            installment: installment._id,
+            installmentNumber: installment.installmentNumber,
+            amount: allocationAmount,
+            previousRemaining,
+            remainingAfterPayment: Math.max(0, roundMoney(Number(installment.amount || 0) - nextPaid)),
+          });
+          amountLeft = roundMoney(amountLeft - allocationAmount);
+          if (amountLeft <= 0) break;
+        }
+        reductionAmount = Math.min(amountLeft, planBalanceBefore - newAllocations.reduce((sum, row) => sum + Number(row.amount || 0), 0));
+        amountLeft = roundMoney(amountLeft - reductionAmount);
+      }
+      if (amountLeft > 0.01) {
+        return res.status(400).json({ success: false, message: 'The edited amount cannot be applied to this plan.' });
+      }
+      runningReduction = roundMoney(runningReduction + reductionAmount);
+      const remainingAfterPayment = Math.max(0, roundMoney(
+        installments.reduce((sum, item) => sum + Number(item.amount || 0) - Number(runningPaid.get(String(item._id)) || 0), 0) - runningReduction
+      ));
+      paymentSnapshots.set(String(receipt._id), {
+        allocations: newAllocations,
+        balanceReductionAmount: reductionAmount,
+        planPayableAmountAtPayment: receipt.balanceReductionOnly ? 0 : payableAtPayment,
+        planRemainingBalanceAfterPayment: remainingAfterPayment,
+      });
+      receipt.allocations = newAllocations;
+      receipt.balanceReductionAmount = reductionAmount;
+      receipt.carryForwardAmount = 0;
+      receipt.planPayableAmountAtPayment = receipt.balanceReductionOnly ? 0 : payableAtPayment;
+      receipt.planRemainingBalanceAfterPayment = remainingAfterPayment;
+    }
+
+    const scheduleRemaining = roundMoney(installments.reduce((sum, item) => sum + Number(item.amount || 0) - Number(runningPaid.get(String(item._id)) || 0), 0));
+    const remainingBalance = Math.max(0, roundMoney(scheduleRemaining - runningReduction));
+    const sale = await Sale.findOne({ _id: plan.sale, shopId: req.shopId });
+    const initialPaymentDate = sale?.saleDate || plan.createdAt || new Date();
+    const paidDates = new Map(installments.map((item) => [String(item._id), Number(runningPaid.get(String(item._id)) || 0) >= Number(item.amount || 0) - 0.005 && Number(item.amount || 0) > 0 ? new Date(initialPaymentDate) : undefined]));
+    for (const receipt of allPayments) {
+      const snapshots = paymentSnapshots.get(String(receipt._id));
+      for (const allocation of snapshots?.allocations || []) {
+        const key = String(allocation.installment);
+        if (Number(runningPaid.get(key) || 0) >= Number(installmentsById.get(key)?.amount || 0) - 0.005) {
+          paidDates.set(key, new Date(receipt.paymentDate || receipt.createdAt));
+        }
+      }
+    }
+
+    for (const installment of installments) {
+      const paidAmount = roundMoney(runningPaid.get(String(installment._id)) || 0);
+      let installmentRemaining = Math.max(0, roundMoney(Number(installment.amount || 0) - paidAmount));
+      if (remainingBalance <= 0.005) installmentRemaining = 0;
+      installment.paidAmount = paidAmount;
+      installment.remainingAmount = installmentRemaining;
+      installment.isSettledByPlanPayment = remainingBalance <= 0.005 && Number(installment.amount || 0) - paidAmount > 0.005;
+      installment.status = installmentRemaining <= 0.005 ? 'Paid' : paidAmount > 0 ? (new Date(installment.dueDate) < new Date() ? 'Overdue' : 'Partially Paid') : (new Date(installment.dueDate) < new Date() ? 'Overdue' : 'Pending');
+      installment.paidDate = installmentRemaining <= 0.005 ? (paidDates.get(String(installment._id)) || new Date(paymentDate)) : undefined;
+    }
+
+    const overdueExists = remainingBalance > 0.005 && installments.some((item) => Number(item.remainingAmount || 0) > 0.005 && new Date(item.dueDate) < new Date());
+    plan.balanceReduction = runningReduction;
+    plan.remainingBalance = remainingBalance;
+    plan.status = remainingBalance <= 0.005 ? 'Completed' : overdueExists ? 'Overdue' : 'Active';
+
+    await Promise.all([...allPayments.map((receipt) => receipt.save()), ...installments.map((item) => item.save())]);
+    await plan.save();
+    if (sale) {
+      sale.remainingBalance = remainingBalance;
+      sale.paymentStatus = remainingBalance <= 0.005 ? 'Paid' : 'Unpaid';
+      await sale.save();
+    }
+
+    return res.status(200).json({ success: true, message: 'Payment updated successfully.', data: { payment: targetPayment, plan, installments, payments: allPayments } });
+  } catch (error) {
+    console.error('UPDATE PAYMENT ERROR:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update payment.', error: error.message });
+  }
+};
+
 
 // ============================================================
 // GET PAYMENTS
@@ -500,4 +706,5 @@ module.exports = {
   getPayments,
   getPaymentById,
   deletePayment,
+  updatePayment,
 };
