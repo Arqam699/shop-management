@@ -232,7 +232,7 @@ const Invoices = () => {
   );
 
   const totalInvoicedVal = filteredInvoices.reduce(
-    (sum, inv) => sum + Number(inv.paymentType === 'Installment' ? inv.totalWithMarkup || inv.finalTotal || inv.totalAmount || 0 : inv.finalTotal || inv.totalAmount || 0),
+    (sum, inv) => sum + Math.max(0, Number(inv.paymentType === 'Installment' ? inv.totalWithMarkup || inv.finalTotal || inv.totalAmount || 0 : inv.finalTotal || inv.totalAmount || 0) - Number(inv.paymentType === 'Installment' ? inv.installmentPlanBalanceDiscount || 0 : 0)),
     0
   );
 
@@ -281,7 +281,8 @@ const Invoices = () => {
       ? Math.max(0, Number(invoice.finalTotal || 0) - downPayment) + Number(invoice.markupAmount || 0)
       : Number(invoice.finalTotal || 0) + Number(invoice.markupAmount || 0);
 
-    return Math.max(0, totalWithMarkup - (countsDownPaymentAsFirst ? 0 : downPayment));
+    const netTotalWithMarkup = Math.max(0, totalWithMarkup - Number(invoice.installmentPlanBalanceDiscount || 0));
+    return Math.max(0, netTotalWithMarkup - (countsDownPaymentAsFirst ? 0 : downPayment));
   };
 
   const invoiceItemLineClass = (index, items) =>
@@ -382,7 +383,7 @@ const Invoices = () => {
       render: (inv) =>
         formatMoney(
           inv.paymentType === 'Installment'
-            ? inv.totalWithMarkup || inv.finalTotal || inv.totalAmount || 0
+            ? Math.max(0, Number(inv.totalWithMarkup || inv.finalTotal || inv.totalAmount || 0) - Number(inv.installmentPlanBalanceDiscount || 0))
             : inv.finalTotal || inv.totalAmount || 0
         ),
     },

@@ -802,13 +802,16 @@ const Payments = () => {
                   <tbody className="divide-y divide-slate-100">
                     {invoiceGroupsList.map((group) => {
                       const remaining = group.installmentPlan?.remainingBalance || 0;
-                      const totalCost = group.installmentPlan?.totalAmount || group.sale?.finalTotal || 0;
+                      const totalCost = Math.max(0,
+                        Number(group.installmentPlan?.totalAmount || group.sale?.finalTotal || 0) -
+                        Number(group.installmentPlan?.balanceDiscount || 0)
+                      );
 
                       return (
                         <tr key={group.invoiceNumber} className="hover:bg-slate-50/80 transition-colors">
                           <td className="px-5 py-3.5 font-black text-indigo-600 tracking-wider">
                             {group.invoiceNumber}
-                            {Number(group.installmentPlan?.revisionNumber || 0) > 0 && (
+                            {getInstallmentRevisionLabel(group.installmentPlan) && (
                               <span className="mt-1 block w-fit rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-amber-700">
                                 {getInstallmentRevisionLabel(group.installmentPlan)}
                               </span>
@@ -913,7 +916,7 @@ const Payments = () => {
                         <tr key={payment._id} className="hover:bg-slate-50/80 transition-colors">
                           <td className="px-5 py-3.5 font-black text-indigo-600 tracking-wider">
                             {invoiceNumber}
-                            {Number(payment.installmentPlan?.revisionNumber || 0) > 0 && (
+                            {getInstallmentRevisionLabel(payment.installmentPlan) && (
                               <span className="mt-1 block w-fit rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-amber-700">
                                 {getInstallmentRevisionLabel(payment.installmentPlan)}
                               </span>

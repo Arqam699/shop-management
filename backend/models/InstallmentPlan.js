@@ -98,6 +98,11 @@ const installmentPlanSchema = new mongoose.Schema(
       default: 'Same',
     },
 
+    lastRevisionChangedTerms: {
+      type: Boolean,
+      default: false,
+    },
+
     // Keep prior contract terms and schedules for audit when the plan is revised.
     revisions: {
       type: [mongoose.Schema.Types.Mixed],
@@ -119,6 +124,10 @@ const installmentPlanSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: 0,
+    },
+
+    initialPaymentDate: {
+      type: Date,
     },
 
     initialPaymentCountsAsFirstInstallment: {

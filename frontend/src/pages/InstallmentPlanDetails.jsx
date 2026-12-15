@@ -72,6 +72,10 @@ const InstallmentPlanDetails = () => {
   const [editPaymentDate, setEditPaymentDate] = useState('');
   const [editPaymentLoading, setEditPaymentLoading] = useState(false);
   const [showPlanRevision, setShowPlanRevision] = useState(false);
+  const [showPlanDiscount, setShowPlanDiscount] = useState(false);
+  const [planDiscountInput, setPlanDiscountInput] = useState('');
+  const [discountLoading, setDiscountLoading] = useState(false);
+  const [revisionDirection, setRevisionDirection] = useState('decrease');
   const [revisionDuration, setRevisionDuration] = useState('');
   const [revisionMarkupInput, setRevisionMarkupInput] = useState('');
   const [revisionLoading, setRevisionLoading] = useState(false);
@@ -653,8 +657,9 @@ const InstallmentPlanDetails = () => {
             balanceReduction
         );
 
-  const commonShorterDurations = [3, 6, 12].filter((duration) => duration < displayDuration);
-  const defaultRevisionDuration = Math.max(1, Math.min(displayDuration - 1, commonShorterDurations[commonShorterDurations.length - 1] || displayDuration - 1));
+  const defaultRevisionDuration = revisionDirection === 'increase'
+    ? Math.min(36, displayDuration + 1)
+    : Math.max(1, displayDuration - 1);
   const revisedDurationNumber = Number(revisionDuration || defaultRevisionDuration || 0);
   const revisedMarkupBase = downPaymentAsFirstInstallment
     ? Math.max(0, originalPrice - downPayment)
@@ -676,8 +681,16 @@ const InstallmentPlanDetails = () => {
   const revisedRemainingBalance = roundMoney(revisedNetDealAmount - totalCustomerPaid);
 
   const revisePlan = async () => {
-    if (!Number.isInteger(revisedDurationNumber) || revisedDurationNumber < 1 || revisedDurationNumber > 12) {
-      toast.error('Enter a whole number of months from 1 to 12.');
+    if (!Number.isInteger(revisedDurationNumber) || revisedDurationNumber < 1 || revisedDurationNumber > 36) {
+      toast.error('Enter a whole number of months from 1 to 36.');
+      return;
+    }
+    if (revisionDirection === 'increase' && revisedNetDealAmount <= currentNetDealAmount + 0.005) {
+      toast.error('The increased plan must have a higher deal total.');
+      return;
+    }
+    if (revisionDirection === 'decrease' && revisedNetDealAmount >= currentNetDealAmount - 0.005) {
+      toast.error('The decreased plan must have a lower deal total.');
       return;
     }
     if (revisedRemainingBalance < 0) {
@@ -701,6 +714,30 @@ const InstallmentPlanDetails = () => {
       toast.error(err.response?.data?.message || 'Could not revise the installment plan.');
     } finally {
       setRevisionLoading(false);
+    }
+  };
+
+  const applyPlanDiscount = async () => {
+    const discountAmount = roundMoney(planDiscountInput);
+    if (!Number.isFinite(discountAmount) || discountAmount <= 0) {
+      toast.error('Enter a discount greater than zero.');
+      return;
+    }
+    if (discountAmount > remainingBalance + 0.005) {
+      toast.error('Discount cannot exceed the remaining balance.');
+      return;
+    }
+    try {
+      setDiscountLoading(true);
+      const response = await api.post(`/api/installments/${id}/discount`, { discountAmount });
+      toast.success(response.data?.message || 'Discount applied to the deal total and remaining balance.');
+      setShowPlanDiscount(false);
+      setPlanDiscountInput('');
+      await fetchPlan();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not apply the plan discount.');
+    } finally {
+      setDiscountLoading(false);
     }
   };
 
@@ -796,8 +833,9 @@ const InstallmentPlanDetails = () => {
     'N/A';
 
   const planStartDate =
-    plan?.createdAt ||
-    sale?.createdAt;
+    sale?.saleDate ||
+    sale?.createdAt ||
+    plan?.createdAt;
 
   // =========================================================
   // SCHEDULE LABEL
@@ -928,7 +966,7 @@ const InstallmentPlanDetails = () => {
         plan?.invoiceSnapshot?.initialInstallmentPaidAmount ??
         sale?.initialInstallmentPaidAmount
     );
-    const initialPaymentDate = sale?.saleDate || plan?.createdAt;
+    const initialPaymentDate = plan?.initialPaymentDate || sale?.saleDate || plan?.createdAt;
     const initialPaymentMethod = sale?.paymentMethod || 'Cash';
     const initialPaymentRows = [];
 
@@ -1556,11 +1594,27 @@ Thank you - ${
                 <>
                   <button
                     type="button"
-                    onClick={() => { setRevisionDuration(String(defaultRevisionDuration)); setRevisionMarkupInput(String(roundMoney(currentMarkupForRevision * defaultRevisionDuration / displayDuration))); setShowPlanRevision(true); }}
+                    onClick={() => { setPlanDiscountInput(''); setShowPlanDiscount(true); }}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-300/30 bg-sky-400/10 px-4 py-2.5 text-xs font-black text-sky-200 transition-all hover:bg-sky-400/20"
+                  >
+                    <CircleDollarSign className="h-4 w-4" />
+                    Add Discount
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { const duration = Math.min(36, displayDuration + 1); setRevisionDirection('increase'); setRevisionDuration(String(duration)); setRevisionMarkupInput(String(roundMoney(currentMarkupForRevision * duration / displayDuration))); setShowPlanRevision(true); }}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-300/30 bg-emerald-400/10 px-4 py-2.5 text-xs font-black text-emerald-200 transition-all hover:bg-emerald-400/20"
+                  >
+                    <ArrowUpCircle className="h-4 w-4" />
+                    Increase Plan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { const duration = Math.max(1, displayDuration - 1); setRevisionDirection('decrease'); setRevisionDuration(String(duration)); setRevisionMarkupInput(String(roundMoney(currentMarkupForRevision * duration / displayDuration))); setShowPlanRevision(true); }}
                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-300/30 bg-amber-400/10 px-4 py-2.5 text-xs font-black text-amber-200 transition-all hover:bg-amber-400/20"
                   >
                     <ArrowDownCircle className="h-4 w-4" />
-                    Revise Plan
+                    Decrease Plan
                   </button>
                 </>
               )}
@@ -1612,17 +1666,39 @@ Thank you - ${
         <section className="premium-card overflow-hidden no-print">
           <div className="border-b border-slate-100 bg-amber-50 px-4 py-3">
             <h2 className="text-sm font-black text-amber-900">Plan Revision Audit</h2>
-            <p className="mt-0.5 text-[11px] font-semibold text-amber-700">Earlier plan terms are kept here; payment receipts remain unchanged.</p>
+            <p className="mt-0.5 text-[11px] font-semibold text-amber-700">Each update lists what changed. Existing payment receipts remain unchanged.</p>
           </div>
           <div className="divide-y divide-slate-100">
-            {[...plan.revisions].reverse().map((revision, index) => (
+            {[...plan.revisions].reverse().map((revision, index) => {
+              const chronologicalIndex = plan.revisions.length - 1 - index;
+              const nextPlanState = chronologicalIndex === plan.revisions.length - 1
+                ? plan
+                : plan.revisions[chronologicalIndex + 1];
+              const oldDealTotal = Math.max(0, Number(revision.totalAmount || 0) - Number(revision.balanceDiscount || 0));
+              const newDealTotal = Math.max(0, Number(nextPlanState?.totalAmount || 0) - Number(nextPlanState?.balanceDiscount || 0));
+              const discountAdded = Math.max(0, Number(nextPlanState?.balanceDiscount || 0) - Number(revision.balanceDiscount || 0));
+              const dealTotalChanged = Math.abs(newDealTotal - oldDealTotal) > 0.005;
+
+              return (
               <div key={`${revision.revisionNumber}-${revision.revisedAt || index}`} className="px-4 py-3">
-                <div className="grid gap-2 text-xs sm:grid-cols-4 sm:items-center">
-                  <span className="font-black text-slate-800">Previous plan: {revision.selectedDuration || revision.duration} months</span>
-                  <span className="font-bold text-slate-600">Old total: {formatMoney(revision.totalAmount)}</span>
-                  <span className="font-bold text-emerald-700">Revised total: {formatMoney(index === 0 ? plan.totalAmount : plan.revisions[plan.revisions.length - index]?.totalAmount)}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black text-slate-800">Update {plan.revisions.length - index}</span>
                   <span className="text-slate-500">{revision.revisedAt ? formatDate(revision.revisedAt) : ''}</span>
                 </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(Array.isArray(revision.changeSummary) && revision.changeSummary.length > 0
+                    ? revision.changeSummary
+                    : ['Change details unavailable']).map((change, changeIndex) => (
+                    <span key={`${change}-${changeIndex}`} className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800">{change}</span>
+                  ))}
+                </div>
+                {dealTotalChanged && (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-[11px]">
+                    <span className="font-bold text-slate-600">Old deal total: <span className="font-black text-slate-800">{formatMoney(oldDealTotal)}</span></span>
+                    <span className="font-bold text-indigo-700">New deal total: <span className="font-black text-indigo-900">{formatMoney(newDealTotal)}</span></span>
+                    {discountAdded > 0.005 && <span className="font-bold text-emerald-700">Discount added: <span className="font-black">− {formatMoney(discountAdded)}</span></span>}
+                  </div>
+                )}
                 {Array.isArray(revision.installments) && revision.installments.length > 0 && (
                   <details className="mt-2 rounded-lg border border-slate-100 bg-slate-50">
                     <summary className="cursor-pointer px-3 py-2 text-[10px] font-black text-indigo-700">View previous {revision.installments.length}-installment schedule</summary>
@@ -1635,7 +1711,8 @@ Thank you - ${
                   </details>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -1738,7 +1815,7 @@ Thank you - ${
 
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
               <span className="text-[9px] uppercase font-black text-slate-400 block">
-                Plan Start Date
+                Sale Date
               </span>
 
               <p className="font-bold text-slate-800 mt-0.5 truncate">
@@ -2211,19 +2288,6 @@ Thank you - ${
                             )}
                           </span>
 
-                          {Number(
-                            inst.originalAmount ||
-                              0
-                          ) !==
-                            instAmount && (
-                            <span className="text-[10px] text-slate-400 block font-normal">
-                              Orig:{' '}
-                              {formatMoney(
-                                inst.originalAmount
-                              )}
-                            </span>
-                          )}
-
                           {downPaymentAsFirstInstallment &&
                             Number(
                               inst.installmentNumber
@@ -2520,15 +2584,15 @@ Thank you - ${
 
       {showPlanRevision && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !revisionLoading) setShowPlanRevision(false); }}>
-            <section className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-label="Shorten installment plan">
+            <section className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-label={`${revisionDirection === 'increase' ? 'Increase' : 'Decrease'} installment plan`}>
             <header className="bg-slate-950 px-5 py-4 text-white">
-                <h2 className="text-base font-black">Shorten Installment Plan</h2>
-                <p className="mt-1 text-xs text-slate-300">Recalculate the full deal total using the shorter duration rate.</p>
+                <h2 className="text-base font-black">{revisionDirection === 'increase' ? 'Increase' : 'Decrease'} Installment Plan</h2>
+                <p className="mt-1 text-xs text-slate-300">Adjust the duration or markup, then confirm the resulting deal total.</p>
             </header>
             <div className="space-y-4 p-5">
               <label className="block text-xs font-black text-slate-600">Plan duration (months)
-                <input type="number" min="1" max="12" step="1" value={revisionDuration || defaultRevisionDuration} onChange={(event) => { const raw = event.target.value; setRevisionDuration(raw); const duration = Number(raw); if (Number.isInteger(duration) && duration >= 1 && duration <= 12) setRevisionMarkupInput(String(roundMoney(currentMarkupForRevision * duration / displayDuration))); }} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-indigo-500" />
-                <span className="mt-1 block text-[10px] font-semibold text-slate-400">Enter a whole number from 1 to 12 months.</span>
+                <input type="number" min="1" max="36" step="1" value={revisionDuration || defaultRevisionDuration} onChange={(event) => { const raw = event.target.value; setRevisionDuration(raw); const duration = Number(raw); if (Number.isInteger(duration) && duration >= 1 && duration <= 36) setRevisionMarkupInput(String(roundMoney(currentMarkupForRevision * duration / displayDuration))); }} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-indigo-500" />
+                <span className="mt-1 block text-[10px] font-semibold text-slate-400">Enter a whole number from 1 to 36 months.</span>
               </label>
               <label className="block text-xs font-black text-slate-600">Markup for revised plan (%)
                 <input type="number" min="0" step="0.01" value={revisionMarkupInput || '0'} onChange={(event) => setRevisionMarkupInput(event.target.value === '' ? '0' : event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-indigo-500" />
@@ -2537,7 +2601,7 @@ Thank you - ${
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-xl bg-slate-50 p-3"><p className="font-bold text-slate-500">Previous deal amount</p><p className="mt-1 font-black text-slate-800">{formatMoney(currentNetDealAmount)}</p></div>
                 <div className="rounded-xl bg-indigo-50 p-3"><p className="font-bold text-indigo-600">Revised deal amount</p><p className="mt-1 font-black text-indigo-900">{formatMoney(revisedNetDealAmount)}</p></div>
-                <div className="rounded-xl bg-emerald-50 p-3"><p className="font-bold text-emerald-700">Change in deal amount</p><p className="mt-1 font-black text-emerald-900">{formatMoney(Math.max(0, currentNetDealAmount - revisedNetDealAmount))}</p></div>
+                <div className="rounded-xl bg-emerald-50 p-3"><p className="font-bold text-emerald-700">{revisionDirection === 'increase' ? 'Increase' : 'Decrease'} in deal amount</p><p className="mt-1 font-black text-emerald-900">{formatMoney(Math.abs(currentNetDealAmount - revisedNetDealAmount))}</p></div>
                 <div className="rounded-xl bg-amber-50 p-3"><p className="font-bold text-amber-700">Already received</p><p className="mt-1 font-black text-amber-900">{formatMoney(totalCustomerPaid)}</p></div>
               </div>
               <div className={`rounded-xl border p-3 text-xs font-bold ${revisedRemainingBalance < 0 ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-slate-200 bg-white text-slate-700'}`}>
@@ -2548,7 +2612,32 @@ Thank you - ${
             </div>
             <footer className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
               <button type="button" disabled={revisionLoading} onClick={() => setShowPlanRevision(false)} className="h-10 rounded-lg border border-slate-200 px-4 text-xs font-black text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
-              <button type="button" disabled={revisionLoading || revisedRemainingBalance < 0} onClick={revisePlan} className="h-10 rounded-lg bg-indigo-600 px-4 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50">{revisionLoading ? 'Updating plan...' : 'Confirm New Plan'}</button>
+              <button type="button" disabled={revisionLoading || revisedRemainingBalance < 0 || (revisionDirection === 'increase' ? revisedNetDealAmount <= currentNetDealAmount + 0.005 : revisedNetDealAmount >= currentNetDealAmount - 0.005)} onClick={revisePlan} className="h-10 rounded-lg bg-indigo-600 px-4 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50">{revisionLoading ? 'Updating plan...' : `Confirm ${revisionDirection === 'increase' ? 'Increase' : 'Decrease'}`}</button>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {showPlanDiscount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !discountLoading) setShowPlanDiscount(false); }}>
+          <section className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-label="Add plan discount">
+            <header className="bg-slate-950 px-5 py-4 text-white">
+              <h2 className="text-base font-black">Add Discount to Plan</h2>
+              <p className="mt-1 text-xs text-slate-300">The discount lowers the deal total and remaining balance; payment receipts will show the updated balance.</p>
+            </header>
+            <div className="space-y-4 p-5">
+              <label className="block text-xs font-black text-slate-600">Discount amount ({currency})
+                <input type="number" min="0.01" max={remainingBalance} step="0.01" value={planDiscountInput} onChange={(event) => setPlanDiscountInput(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-indigo-500" />
+              </label>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-xl bg-slate-50 p-3"><p className="font-bold text-slate-500">Current total</p><p className="mt-1 font-black text-slate-800">{formatMoney(netTotalPayable)}</p></div>
+                <div className="rounded-xl bg-indigo-50 p-3"><p className="font-bold text-indigo-700">Total after discount</p><p className="mt-1 font-black text-indigo-900">{formatMoney(Math.max(0, netTotalPayable - Number(planDiscountInput || 0)))}</p></div>
+                <div className="col-span-2 rounded-xl bg-rose-50 p-3"><p className="font-bold text-rose-700">Remaining after discount</p><p className="mt-1 font-black text-rose-900">{formatMoney(Math.max(0, remainingBalance - Number(planDiscountInput || 0)))}</p></div>
+              </div>
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
+              <button type="button" disabled={discountLoading} onClick={() => setShowPlanDiscount(false)} className="h-10 rounded-lg border border-slate-200 px-4 text-xs font-black text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={discountLoading || Number(planDiscountInput) <= 0 || Number(planDiscountInput) > remainingBalance + 0.005} onClick={applyPlanDiscount} className="h-10 rounded-lg bg-indigo-600 px-4 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50">{discountLoading ? 'Applying discount...' : 'Apply Discount'}</button>
             </footer>
           </section>
         </div>

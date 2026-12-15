@@ -313,6 +313,10 @@ const getDashboardStats = async (
     // CALCULATE PRODUCT MOVEMENT
     // --------------------------------------------------------
 
+    const installmentDiscountBySale = new Map(
+      allFinancingPlans.map((plan) => [String(plan.sale?._id || plan.sale), Number(plan.balanceDiscount || 0)])
+    );
+
     for (
       const sale of salesList
     ) {
@@ -993,8 +997,8 @@ const getDashboardStats = async (
 
       totalRevenue += sale.paymentType === 'Installment'
         ? (installmentAgreementAmount > 0
-          ? installmentAgreementAmount
-          : baseSaleAmount + markupAmount)
+          ? Math.max(0, installmentAgreementAmount - Number(installmentDiscountBySale.get(String(sale._id)) || 0))
+          : Math.max(0, baseSaleAmount + markupAmount - Number(installmentDiscountBySale.get(String(sale._id)) || 0)))
         : baseSaleAmount;
 
 
@@ -1290,7 +1294,7 @@ const getIndexRecord = async (
         customerName: customer.fullName || customer.name || 'N/A',
         referredBy: String(customer.referredBy || '').trim(),
         invoiceNumber: sale.saleId || sale.invoiceNumber || sale.invoiceNo || 'N/A',
-        totalAmount: Number(plan.totalAmount || sale.totalAmount || sale.grandTotal || 0),
+        totalAmount: Math.max(0, Number(plan.totalAmount || sale.totalAmount || sale.grandTotal || 0) - Number(plan.balanceDiscount || 0)),
         totalRemainingAmount: totalRemaining,
         installmentAmount: nextAmount,
         installmentRemainingAmount: nextRemaining,

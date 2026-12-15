@@ -17,7 +17,6 @@ import {
   Receipt,
   Tag,
   ShieldCheck,
-  CalendarDays,
   CircleDollarSign,
   ArrowRight,
   Plus,
@@ -34,7 +33,6 @@ const EditSale = () => {
   const [cashItems, setCashItems] = useState([]);
   const [installmentPlan, setInstallmentPlan] = useState(null);
   const [hasInstallmentPaymentHistory, setHasInstallmentPaymentHistory] = useState(false);
-  const [planDiscountInput, setPlanDiscountInput] = useState('');
   const [originalSaleDateTime, setOriginalSaleDateTime] = useState('');
   const [formData, setFormData] = useState({
     customerName: '',
@@ -232,14 +230,9 @@ const EditSale = () => {
       existingPlanDiscount -
       Number(installmentPlan?.remainingBalance || 0)
   );
-  const revisedDealTotalAfterDiscount = Math.max(
+  const netInstallmentTotal = Math.max(
     0,
-    installmentTotalPayable - existingPlanDiscount - Number(planDiscountInput || 0)
-  );
-  const revisedBalanceAfterEdit = revisedDealTotalAfterDiscount - amountReceivedBeforeRevision;
-  const maximumPlanDiscount = Math.max(
-    0,
-    installmentTotalPayable - existingPlanDiscount - amountReceivedBeforeRevision
+    Number(installmentPlan?.totalAmount ?? installmentTotalPayable) - existingPlanDiscount
   );
 
   const handleSubmit = async (e) => {
@@ -271,33 +264,17 @@ const EditSale = () => {
 
     try {
       if (hasInstallmentPaymentHistory && formData.paymentType === 'Installment' && installmentPlan?._id) {
-        const duration = Number(formData.installmentDuration);
-        const markupPercentage = Number(formData.markupPercentage || 0);
-        const discountAmount = Number(planDiscountInput || 0);
+        const duration = Number(installmentPlan.selectedDuration || installmentPlan.invoiceSnapshot?.selectedDuration || formData.installmentDuration);
         if (!Number.isInteger(duration) || duration < 1 || duration > 36) {
           throw new Error('Plan duration must be a whole number from 1 to 36 months.');
-        }
-        if (!Number.isFinite(markupPercentage) || markupPercentage < 0) {
-          throw new Error('Enter a valid markup percentage of zero or more.');
-        }
-        if (!Number.isFinite(discountAmount) || discountAmount < 0) {
-          throw new Error('Enter a valid plan discount amount.');
         }
         const saleDate = getEditedSaleDateTime();
         if (!saleDate) {
           throw new Error('Enter a valid sale date.');
         }
-        if (discountAmount > maximumPlanDiscount + 0.005) {
-          throw new Error('The plan discount cannot exceed the amount still due after recalculating the revised deal.');
-        }
-        if (revisedBalanceAfterEdit < -0.005) {
-          throw new Error('The revised deal amount cannot be less than the payments already received.');
-        }
 
         const response = await api.put(`/api/installments/${installmentPlan._id}/revise`, {
           duration,
-          markupPercentage,
-          discountAmount,
           saleDate,
         });
         toast.success(response.data?.message || 'Installment plan updated; payment history preserved.');
@@ -620,7 +597,7 @@ const EditSale = () => {
                     <>
                       <label htmlFor="saleDate" className="mb-2 block text-[10px] font-black uppercase tracking-wider text-slate-500">Sale date (editable)</label>
                       <input id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 sm:max-w-xs" />
-                      <p className="mt-1.5 text-[10px] font-semibold text-slate-500">Invoice date will update. Existing payment history and installment due dates will stay unchanged.</p>
+                      <p className="mt-1.5 text-[10px] font-semibold text-slate-500">The invoice date and installment due dates will shift to match the updated sale date. Recorded payment dates stay unchanged.</p>
                     </>
                   ) : (
                     <>
@@ -629,71 +606,11 @@ const EditSale = () => {
                     </>
                   )}
                 </div>
-                <div className="bg-indigo-50/50 border border-indigo-200/80 p-5 rounded-2xl space-y-4">
-                <div className="flex items-center gap-2">
-                  <CalendarDays className="w-4 h-4 text-indigo-600" />
-                  <h4 className="text-xs font-black uppercase tracking-wider text-indigo-900">
-                    Financing Parameters
-                  </h4>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-[10px] font-black uppercase tracking-wider text-indigo-800 mb-1.5">
-                      Down Payment ({settings?.currency || 'PKR'})
-                    </label>
-                    <input
-                      type="number"
-                      name="downPayment"
-                      value={formData.downPayment}
-                      onChange={handleChange}
-                      placeholder="0"
-                      min="0"
-                      disabled={hasInstallmentPaymentHistory}
-                      className="w-full h-11 border border-indigo-200 rounded-xl px-4 text-xs sm:text-sm font-bold bg-white text-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-black uppercase tracking-wider text-indigo-800 mb-1.5">
-                      Plan Duration (Months)
-                    </label>
-                    <select
-                      name="installmentDuration"
-                      value={formData.installmentDuration}
-                      onChange={handleChange}
-                      className="w-full h-11 border border-indigo-200 rounded-xl px-4 text-xs sm:text-sm font-bold bg-white text-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all cursor-pointer"
-                      required
-                    >
-                      {!['3', '6', '12', '18', '24', '36'].includes(String(formData.installmentDuration)) && (
-                        <option value={formData.installmentDuration}>{formData.installmentDuration} Months Plan</option>
-                      )}
-                      <option value="3">3 Months Plan</option>
-                      <option value="6">6 Months Plan</option>
-                      <option value="12">12 Months Plan</option>
-                      <option value="18">18 Months Plan</option>
-                      <option value="24">24 Months Plan</option>
-                      <option value="36">36 Months Plan</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-black uppercase tracking-wider text-indigo-800 mb-1.5">Markup (%)</label>
-                    <input type="number" name="markupPercentage" value={formData.markupPercentage} onChange={handleChange} min="0" step="0.01" className="w-full h-11 border border-indigo-200 rounded-xl px-4 text-xs sm:text-sm font-bold bg-white text-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all" />
-                  </div>
-                  {hasInstallmentPaymentHistory && (
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-emerald-800 mb-1.5">Plan Discount ({settings?.currency || 'PKR'})</label>
-                      <input type="number" value={planDiscountInput} onChange={(event) => setPlanDiscountInput(event.target.value)} min="0" max={maximumPlanDiscount} step="0.01" placeholder="0" className="w-full h-11 border border-emerald-200 rounded-xl px-4 text-xs sm:text-sm font-bold bg-white text-emerald-900 focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all" />
-                      <span className="mt-1 block text-[10px] font-semibold text-emerald-700">Deducted from the revised total; not printed as a discount line.</span>
-                    </div>
-                  )}
-                </div>
-                <label className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-white/70 p-3 text-xs font-bold text-indigo-900">
-                  <input type="checkbox" name="treatDownPaymentAsFirstInstallment" checked={formData.treatDownPaymentAsFirstInstallment} disabled={hasInstallmentPaymentHistory} onChange={(event) => setFormData((current) => ({ ...current, treatDownPaymentAsFirstInstallment: event.target.checked }))} className="mt-0.5 h-4 w-4 accent-indigo-600" />
-                  <span>Count the down payment as installment #1</span>
-                </label>
-                </div>
+                {installmentPlan?._id && (
+                  <Link to={`/installments/${installmentPlan._id}`} className="inline-flex rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-black text-indigo-800 hover:bg-indigo-100">
+                    Manage plan duration, markup, and discounts in Installment Plan Details
+                  </Link>
+                )}
               </div>
             )}
 
@@ -740,7 +657,7 @@ const EditSale = () => {
               <div className="border-t border-white/[0.08] pt-4 flex justify-between items-center">
                 <span className="text-sm font-black text-white">Net Total Payable</span>
                 <span className="text-lg font-black bg-gradient-to-r from-blue-400 to-violet-400 bg-clip-text text-transparent">
-                  {settings?.currency || 'PKR'} {(hasInstallmentPaymentHistory ? revisedDealTotalAfterDiscount : formData.paymentType === 'Installment' ? installmentTotalPayable : finalTotal).toLocaleString()}
+                  {settings?.currency || 'PKR'} {(hasInstallmentPaymentHistory ? netInstallmentTotal : formData.paymentType === 'Installment' ? installmentTotalPayable : finalTotal).toLocaleString()}
                 </span>
               </div>
 
@@ -752,12 +669,6 @@ const EditSale = () => {
                       <span className="font-bold text-emerald-400">- {settings?.currency || 'PKR'} {existingPlanDiscount.toLocaleString()}</span>
                     </div>
                   )}
-                  {hasInstallmentPaymentHistory && Number(planDiscountInput || 0) > 0 && (
-                    <div className="flex justify-between">
-                      <span>New plan discount</span>
-                      <span className="font-bold text-emerald-400">- {settings?.currency || 'PKR'} {Number(planDiscountInput || 0).toLocaleString()}</span>
-                    </div>
-                  )}
                   <div className="flex justify-between">
                     <span>Down Payment {formData.treatDownPaymentAsFirstInstallment ? '(Installment #1)' : ''}</span>
                     <span className="text-emerald-400 font-bold">
@@ -765,9 +676,9 @@ const EditSale = () => {
                     </span>
                   </div>
                   <div className="flex justify-between text-sm font-black text-white pt-1">
-                    <span>{hasInstallmentPaymentHistory ? 'Remaining After Revision' : 'Financed Balance'}</span>
+                    <span>{hasInstallmentPaymentHistory ? 'Current Remaining Balance' : 'Financed Balance'}</span>
                     <span className="text-indigo-400 font-black">
-                      {settings?.currency || 'PKR'} {(hasInstallmentPaymentHistory ? Math.max(0, revisedBalanceAfterEdit) : remaining).toLocaleString()}
+                      {settings?.currency || 'PKR'} {(hasInstallmentPaymentHistory ? Number(installmentPlan?.remainingBalance || 0) : remaining).toLocaleString()}
                     </span>
                   </div>
                   {hasInstallmentPaymentHistory && (
@@ -776,11 +687,6 @@ const EditSale = () => {
                         <span>Already received</span>
                         <span className="font-bold text-amber-300">{settings?.currency || 'PKR'} {amountReceivedBeforeRevision.toLocaleString()}</span>
                       </div>
-                      {revisedBalanceAfterEdit < -0.005 && (
-                        <p className="rounded-lg bg-rose-500/10 px-3 py-2 font-bold text-rose-300">
-                          Revised deal is {settings?.currency || 'PKR'} {Math.abs(revisedBalanceAfterEdit).toLocaleString()} below the amount already received.
-                        </p>
-                      )}
                     </>
                   )}
                 </div>

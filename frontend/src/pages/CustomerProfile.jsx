@@ -1612,7 +1612,7 @@ const CustomerProfile = () => {
 
                           <p className="text-xs font-black text-slate-800 mt-0.5">
                             {formatCurrency(
-                              plan.totalAmount,
+                              Math.max(0, Number(plan.totalAmount || 0) - Number(plan.balanceDiscount || 0)),
                               settings?.currency ||
                                 'PKR'
                             )}

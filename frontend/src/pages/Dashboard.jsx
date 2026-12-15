@@ -2557,7 +2557,7 @@ Agar aap payment already kar chuke hain to is message ko ignore karein ya paymen
 
                     <tbody className="divide-y divide-slate-100 text-xs">
                       {activeFinancingLedgerList.map((plan) => {
-                        const totalWithMarkup = Number(plan.totalAmount || 0);
+                        const totalWithMarkup = Math.max(0, Number(plan.totalAmount || 0) - Number(plan.balanceDiscount || 0));
                         const remaining = Number(plan.remainingBalance || 0);
                         const amountReceived = Math.max(0, totalWithMarkup - remaining);
 

@@ -1009,7 +1009,7 @@ const Customers = () => {
                             </div>
 
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                              <MiniValue label="Total Deal" value={formatCurrency(plan.totalAmount)} />
+                              <MiniValue label="Total Deal" value={formatCurrency(Math.max(0, Number(plan.totalAmount || 0) - Number(plan.balanceDiscount || 0)))} />
                               <MiniValue label="Down Payment" value={formatCurrency(plan.downPayment)} />
                               <MiniValue label="Remaining" value={formatCurrency(plan.remainingBalance)} />
                               <MiniValue label="Duration" value={`${plan.duration || 0} Months`} />

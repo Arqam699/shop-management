@@ -917,13 +917,14 @@ const getPaymentScore = (customer) => {
   };
 
   const getPlanTotal = (plan) => {
-    return Number(
+    const total = Number(
       plan?.totalAmount ??
       plan?.grandTotal ??
       plan?.saleAmount ??
       plan?.amount ??
       0
     );
+    return Math.max(0, total - Number(plan?.balanceDiscount || 0));
   };
 
   const getPlanPaid = (plan) => {

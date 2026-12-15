@@ -1696,6 +1696,14 @@ const applyInstallmentBalanceDiscount = async (req, res) => {
             Number(installment.originalAmount || 0) > Number(installment.amount || 0) + 0.005;
           return (remaining > 0.005 && !['Paid', 'Settled'].includes(status)) || discountClearedIt;
         }).length;
+    const discountAuditInstallments = activeScheduleInstallments.map((installment) => ({
+      installmentNumber: installment.installmentNumber,
+      amount: installment.amount,
+      paidAmount: installment.paidAmount,
+      remainingAmount: installment.remainingAmount,
+      dueDate: installment.dueDate,
+      status: installment.status,
+    }));
 
     // Spread discount cents over unpaid installments, preserving every
     // amount already collected and ensuring the schedule total matches the balance.
@@ -1729,6 +1737,18 @@ const applyInstallmentBalanceDiscount = async (req, res) => {
 
     const updatedDiscountTotal = roundMoney(Number(plan.balanceDiscount || 0) + discountAmount);
     const newRemainingBalance = roundMoney(Math.max(0, currentBalance - discountAmount));
+    plan.revisions.push({
+      revisionNumber: Number(plan.revisionNumber || 0),
+      selectedDuration: plan.selectedDuration,
+      duration: plan.duration,
+      totalAmount: plan.totalAmount,
+      downPayment: plan.downPayment,
+      remainingBalance: currentBalance,
+      balanceDiscount: plan.balanceDiscount,
+      changeSummary: [`Plan discount added: ${discountAmount}`],
+      revisedAt: new Date(),
+      installments: discountAuditInstallments,
+    });
     plan.balanceDiscount = updatedDiscountTotal;
     plan.remainingBalance = newRemainingBalance;
     plan.status = newRemainingBalance <= 0.005 ? 'Completed' : 'Active';
@@ -1782,12 +1802,20 @@ const reviseInstallmentPlan = async (req, res) => {
 
     const sale = await Sale.findOne({ _id: plan.sale, shopId, paymentType: 'Installment' });
     if (!sale) return res.status(404).json({ message: 'Related installment sale was not found.' });
+    const previousSaleDate = sale.saleDate ? new Date(sale.saleDate) : null;
+    let saleDateShiftMs = 0;
     if (req.body.saleDate !== undefined) {
       const updatedSaleDate = new Date(req.body.saleDate);
       if (Number.isNaN(updatedSaleDate.getTime())) {
         return res.status(400).json({ message: 'Please provide a valid sale date.' });
       }
+      if (previousSaleDate && !Number.isNaN(previousSaleDate.getTime())) {
+        saleDateShiftMs = updatedSaleDate.getTime() - previousSaleDate.getTime();
+      }
       sale.saleDate = updatedSaleDate;
+      if (!plan.initialPaymentDate && previousSaleDate && !Number.isNaN(previousSaleDate.getTime())) {
+        plan.initialPaymentDate = previousSaleDate;
+      }
     }
 
     const currentRevision = Number(plan.revisionNumber || 0);
@@ -1822,6 +1850,8 @@ const reviseInstallmentPlan = async (req, res) => {
       return res.status(400).json({ message: 'Markup percentage must be a valid amount of zero or more.' });
     }
     const markupPercentage = roundMoney(requestedMarkupPercentage);
+    const lastRevisionChangedTerms = newDuration !== oldDuration ||
+      Math.abs(markupPercentage - currentMarkupPercentage) > 0.005;
     const markupAmount = roundMoney(markupBase * markupPercentage / 100);
     const newTotalAmount = roundMoney(priceBeforeMarkup + markupAmount);
     const requestedDiscountAmount = roundMoney(req.body.discountAmount || 0);
@@ -1840,7 +1870,8 @@ const reviseInstallmentPlan = async (req, res) => {
     const nextRevision = currentRevision + 1;
     const now = new Date();
     const oldMonthlyInstallment = oldInstallments.find((item) => !downPaymentFirst || Number(item.installmentNumber) > 1);
-    const firstMonthlyDueDate = oldMonthlyInstallment?.dueDate || plan.firstDueDate || sale.saleDate || now;
+    const originalFirstMonthlyDueDate = oldMonthlyInstallment?.dueDate || plan.firstDueDate || sale.saleDate || now;
+    const firstMonthlyDueDate = new Date(new Date(originalFirstMonthlyDueDate).getTime() + saleDateShiftMs);
     const includeDownPaymentRow = downPaymentFirst && newDuration > 1;
     const newRemainingBalance = roundMoney(newTotalAmount - collectedTotal - balanceDiscount);
     const paidInstallmentCredit = roundMoney(Math.max(
@@ -1899,6 +1930,21 @@ const reviseInstallmentPlan = async (req, res) => {
       return res.status(500).json({ message: 'Could not calculate a balanced revised schedule.' });
     }
 
+    const previousDuration = Number(plan.selectedDuration || plan.duration || 0);
+    const changeSummary = [];
+    if (newDuration !== previousDuration) {
+      changeSummary.push(`Duration: ${previousDuration} → ${newDuration} months`);
+    }
+    if (Math.abs(markupPercentage - currentMarkupPercentage) > 0.005) {
+      changeSummary.push(`Markup: ${currentMarkupPercentage}% → ${markupPercentage}%`);
+    }
+    if (requestedDiscountAmount > 0) {
+      changeSummary.push(`Plan discount added: ${roundMoney(requestedDiscountAmount)}`);
+    }
+    if (saleDateShiftMs !== 0) {
+      changeSummary.push(`Sale date: ${previousSaleDate ? previousSaleDate.toISOString().slice(0, 10) : '—'} → ${sale.saleDate.toISOString().slice(0, 10)}`);
+    }
+
     const priorRevision = {
       revisionNumber: currentRevision,
       lastRevisionChange: plan.lastRevisionChange,
@@ -1911,6 +1957,8 @@ const reviseInstallmentPlan = async (req, res) => {
       revisionDiscountAmount: plan.invoiceSnapshot?.revisionDiscountAmount || 0,
       markupPercentage: sale.markupPercentage,
       markupAmount: sale.markupAmount,
+      saleDate: previousSaleDate,
+      changeSummary,
       firstDueDate: plan.firstDueDate,
       invoiceSnapshot: plan.invoiceSnapshot?.toObject?.() || plan.invoiceSnapshot,
       installments: oldInstallments.map((installment) => ({
@@ -1938,7 +1986,7 @@ const reviseInstallmentPlan = async (req, res) => {
         dueDate: installment.dueDate,
         status: remainingAmount <= 0 ? 'Paid' : installment.paidAmount > 0 ? 'Partially Paid' : 'Pending',
         paidDate: installment.installmentNumber === 1 && includeDownPaymentRow && installment.paidAmount > 0
-          ? (sale.saleDate || now)
+          ? (plan.initialPaymentDate || previousSaleDate || sale.saleDate || now)
           : undefined,
       };
     });
@@ -1953,6 +2001,7 @@ const reviseInstallmentPlan = async (req, res) => {
     plan.lastRevisionChange = newDuration > oldDuration
       ? 'Increase'
       : newDuration < oldDuration ? 'Decrease' : 'Same';
+    plan.lastRevisionChangedTerms = lastRevisionChangedTerms;
     plan.selectedDuration = newDuration;
     plan.duration = schedule.length;
     plan.totalAmount = newTotalAmount;

@@ -653,7 +653,7 @@ const Installments = () => {
                               <>
                                 <td rowSpan={rowSpan} className="px-6 py-4 align-middle text-indigo-600 font-extrabold tracking-wider">
                                   {plan.sale?.saleId || 'N/A'}
-                                  {Number(plan.revisionNumber || 0) > 0 && (
+                                  {getInstallmentRevisionLabel(plan) && (
                                     <span className="mt-1 block w-fit rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-amber-700">
                                       {getInstallmentRevisionLabel(plan)}
                                     </span>

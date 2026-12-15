@@ -1796,20 +1796,24 @@ const getSales = async (req, res) => {
         shopId,
         sale: { $in: installmentSaleIds },
       })
-        .select('sale revisionNumber lastRevisionChange')
+        .select('sale revisionNumber lastRevisionChange lastRevisionChangedTerms balanceDiscount')
         .lean();
       const revisionBySale = new Map(
         installmentPlans.map((plan) => [String(plan.sale), {
           revisionNumber: Number(plan.revisionNumber || 0),
           direction: plan.lastRevisionChange || 'Same',
+          termsChanged: plan.lastRevisionChangedTerms === true,
+          balanceDiscount: Number(plan.balanceDiscount || 0),
         }])
       );
       for (const sale of installmentSales) {
-        const revision = revisionBySale.get(String(sale._id)) || { revisionNumber: 0, direction: 'Same' };
+        const revision = revisionBySale.get(String(sale._id)) || { revisionNumber: 0, direction: 'Same', termsChanged: false, balanceDiscount: 0 };
         const revisionNumber = revision.revisionNumber;
-        sale.isInstallmentPlanRevised = revisionNumber > 0;
+        sale.isInstallmentPlanRevised = revisionNumber > 0 && revision.termsChanged;
         sale.installmentPlanRevisionNumber = revisionNumber;
         sale.installmentPlanRevisionDirection = revision.direction;
+        sale.installmentPlanTermsChanged = revision.termsChanged;
+        sale.installmentPlanBalanceDiscount = revision.balanceDiscount;
       }
     }
 

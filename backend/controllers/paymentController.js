@@ -342,7 +342,7 @@ const getPayments = async (req, res) => {
       .populate({
         path: 'installmentPlan',
         select:
-          'planId revisionNumber lastRevisionChange remainingBalance totalAmount downPayment ' +
+          'planId revisionNumber lastRevisionChange lastRevisionChangedTerms balanceDiscount remainingBalance totalAmount downPayment ' +
           'treatDownPaymentAsFirstInstallment',
         populate: [
           {
