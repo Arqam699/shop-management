@@ -585,11 +585,13 @@ const InstallmentPlanDetails = () => {
     installments.reduce(
       (sum, installment) =>
         sum +
-        roundMoney(
-          installment?.amount
-        ),
+        roundMoney(installment?.amount),
       0
     );
+  const currentMonthlyInstallmentTotal = installments.reduce(
+    (sum, installment) => sum + (installment?.isRevisionCredit ? 0 : roundMoney(installment?.amount)),
+    0
+  );
 
   const installmentScheduleTotal =
     installments.length > 0
@@ -603,7 +605,7 @@ const InstallmentPlanDetails = () => {
   const averageMonthlyInstallment =
     actualDuration > 0
       ? roundMoney(
-          installmentScheduleTotal /
+          currentMonthlyInstallmentTotal /
             actualDuration
         )
       : 0;
@@ -810,20 +812,20 @@ const InstallmentPlanDetails = () => {
 
   const paidInstallments =
     installments.filter((installment) =>
-      isInstallmentPaid(installment)
+      !installment?.isRevisionCredit && isInstallmentPaid(installment)
     ).length;
 
   const partialInstallments =
     installments.filter(
       (installment) =>
-        installment?.status ===
+        !installment?.isRevisionCredit && installment?.status ===
         'Partially Paid'
     ).length;
 
   const overdueInstallments =
     installments.filter(
       (installment) =>
-        installment?.status ===
+        !installment?.isRevisionCredit && installment?.status ===
           'Overdue' &&
         !isInstallmentPaid(installment)
     ).length;
@@ -843,12 +845,12 @@ const InstallmentPlanDetails = () => {
 
   const scheduleInstallmentCount =
     installments.length > 0
-      ? installments.length
+      ? installments.filter((installment) => !installment?.isRevisionCredit).length
       : displayDuration;
 
   const remainingMonthlyInstallmentCount =
     installments.length > 0
-      ? installments.filter((installment) => Number(installment.remainingAmount ?? (Number(installment.amount || 0) - Number(installment.paidAmount || 0))) > 0.005).length
+      ? installments.filter((installment) => !installment?.isRevisionCredit && Number(installment.remainingAmount ?? (Number(installment.amount || 0) - Number(installment.paidAmount || 0))) > 0.005).length
       : initialPaymentCountsAsFirstInstallment
         ? Math.max(0, scheduleInstallmentCount - 1)
         : scheduleInstallmentCount;
@@ -1705,7 +1707,7 @@ Thank you - ${
                     <div className="overflow-x-auto border-t border-slate-100">
                       <table className="w-full min-w-[520px] text-left text-[10px]">
                         <thead className="text-slate-400"><tr><th className="px-3 py-2">Month</th><th className="px-3 py-2">Due date</th><th className="px-3 py-2 text-right">Scheduled</th><th className="px-3 py-2 text-right">Paid</th><th className="px-3 py-2 text-right">Remaining</th></tr></thead>
-                        <tbody>{revision.installments.map((item, itemIndex) => <tr key={`${item.installmentNumber}-${itemIndex}`} className="border-t border-slate-100"><td className="px-3 py-2 font-bold">#{item.installmentNumber}</td><td className="px-3 py-2">{item.dueDate ? formatDate(item.dueDate) : '—'}</td><td className="px-3 py-2 text-right">{formatMoney(item.amount)}</td><td className="px-3 py-2 text-right">{formatMoney(item.paidAmount)}</td><td className="px-3 py-2 text-right">{formatMoney(item.remainingAmount)}</td></tr>)}</tbody>
+                        <tbody>{revision.installments.map((item, itemIndex) => <tr key={`${item.installmentNumber}-${itemIndex}`} className="border-t border-slate-100"><td className="px-3 py-2 font-bold">{item.isRevisionCredit ? 'Paid credit' : `#${item.installmentNumber}`}</td><td className="px-3 py-2">{item.dueDate ? formatDate(item.dueDate) : '—'}</td><td className="px-3 py-2 text-right">{formatMoney(item.amount)}</td><td className="px-3 py-2 text-right">{formatMoney(item.paidAmount)}</td><td className="px-3 py-2 text-right">{formatMoney(item.remainingAmount)}</td></tr>)}</tbody>
                       </table>
                     </div>
                   </details>
@@ -2073,7 +2075,7 @@ Thank you - ${
 
             <p className="text-xs text-slate-400 font-semibold mt-0.5">
               {paidInstallments} of{' '}
-              {installments.length}{' '}
+              {installments.filter((installment) => !installment?.isRevisionCredit).length}{' '}
               installments paid in full
               {partialInstallments >
               0
@@ -2275,10 +2277,7 @@ Thank you - ${
                       >
 
                         <td className="px-5 py-4 text-center font-black text-slate-800">
-                          Month #
-                          {
-                            inst.installmentNumber
-                          }
+                          {inst.isRevisionCredit ? 'Paid credit' : `Month #${inst.installmentNumber}`}
                         </td>
 
                         <td className="px-5 py-4">

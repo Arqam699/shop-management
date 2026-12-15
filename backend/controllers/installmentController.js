@@ -45,6 +45,16 @@ const roundMoney = (value) => {
   ) / 100;
 };
 
+const addMonthsClamped = (value, months) => {
+  const date = new Date(value);
+  const targetDay = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + months);
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(targetDay, lastDay));
+  return date;
+};
+
 const revisionFilter = (revisionNumber) => ({
   $or: [
     { revisionNumber },
@@ -1869,16 +1879,45 @@ const reviseInstallmentPlan = async (req, res) => {
 
     const nextRevision = currentRevision + 1;
     const now = new Date();
-    const oldMonthlyInstallment = oldInstallments.find((item) => !downPaymentFirst || Number(item.installmentNumber) > 1);
-    const originalFirstMonthlyDueDate = oldMonthlyInstallment?.dueDate || plan.firstDueDate || sale.saleDate || now;
-    const firstMonthlyDueDate = new Date(new Date(originalFirstMonthlyDueDate).getTime() + saleDateShiftMs);
-    const includeDownPaymentRow = downPaymentFirst && newDuration > 1;
+    const monthlyOldInstallments = oldInstallments.filter((item) =>
+      item.isRevisionCredit !== true && (!downPaymentFirst || Number(item.installmentNumber) > 1)
+    );
+    const firstUnpaidOldMonthly = monthlyOldInstallments.find((item) =>
+      Number(item.remainingAmount || 0) > 0.005 && !['Paid', 'Settled'].includes(item.status)
+    );
+    const lastOldMonthly = monthlyOldInstallments[monthlyOldInstallments.length - 1];
+    const baseFirstDueDate = firstUnpaidOldMonthly?.dueDate || (lastOldMonthly?.dueDate
+      ? addMonthsClamped(lastOldMonthly.dueDate, 1)
+      : plan.firstDueDate || sale.saleDate || now);
+    const firstMonthlyDueDate = new Date(new Date(baseFirstDueDate).getTime() + saleDateShiftMs);
     const newRemainingBalance = roundMoney(newTotalAmount - collectedTotal - balanceDiscount);
-    const paidInstallmentCredit = roundMoney(Math.max(
-      0,
-      oldTotals.totalPaid + oldBalanceReduction - (downPaymentFirst ? downPayment : 0)
-    ));
-    const schedule = [];
+    const schedule = oldInstallments
+      .filter((item) => item.isRevisionCredit !== true && Number(item.paidAmount || 0) > 0.005)
+      .map((item) => {
+        const paidAmount = roundMoney(item.paidAmount || 0);
+        return {
+          installmentNumber: Number(item.installmentNumber),
+          amount: paidAmount,
+          dueDate: item.dueDate,
+          paidAmount,
+          paidDate: item.paidDate || item.settledDate,
+        };
+      });
+
+    const preservedPaidAmount = roundMoney(schedule.reduce((sum, installment) => sum + installment.paidAmount, 0));
+    const revisionCreditAmount = roundMoney(Math.max(0, oldTotals.totalPaid - preservedPaidAmount + oldBalanceReduction));
+    if (revisionCreditAmount > 0.005) {
+      schedule.push({
+        installmentNumber: 0,
+        isRevisionCredit: true,
+        amount: revisionCreditAmount,
+        dueDate: firstMonthlyDueDate,
+        paidAmount: revisionCreditAmount,
+      });
+    }
+
+    const includeDownPaymentRow = downPaymentFirst && newDuration > 1 &&
+      !schedule.some((item) => !item.isRevisionCredit && Number(item.installmentNumber) === 1);
 
     if (includeDownPaymentRow) {
       schedule.push({
@@ -1886,36 +1925,41 @@ const reviseInstallmentPlan = async (req, res) => {
         amount: downPayment,
         dueDate: sale.saleDate || oldInstallments[0]?.dueDate || now,
         paidAmount: downPayment,
+        paidDate: plan.initialPaymentDate || previousSaleDate || sale.saleDate || now,
       });
     }
 
-    if (paidInstallmentCredit > 0.005) {
-      schedule.push({
-        installmentNumber: schedule.length + 1,
-        amount: paidInstallmentCredit,
-        dueDate: firstMonthlyDueDate,
-        paidAmount: paidInstallmentCredit,
-      });
-    }
-
-    // Keep prior payments as a fully paid credit row. Divide only the
-    // remaining amount across the new unpaid installments so none starts
-    // partially paid after a revision.
-    let monthlyCount = Math.max(0, newDuration - schedule.length);
+    // Keep each paid installment visible on its own row. Only the remaining
+    // duration slots are recalculated into new unpaid installments.
+    let monthlyCount = Math.max(0, newDuration - schedule.filter((item) => !item.isRevisionCredit).length);
     if (newRemainingBalance > 0.005 && monthlyCount === 0) monthlyCount = 1;
     const monthlyAmount = monthlyCount > 0
       ? roundMoney(newRemainingBalance / monthlyCount)
       : 0;
     let allocated = 0;
+    const usedInstallmentNumbers = new Set(schedule
+      .filter((item) => !item.isRevisionCredit)
+      .map((item) => Number(item.installmentNumber)));
+    const nextAvailableInstallmentNumber = () => {
+      for (let number = 1; number <= newDuration; number += 1) {
+        if (!usedInstallmentNumbers.has(number)) {
+          usedInstallmentNumbers.add(number);
+          return number;
+        }
+      }
+      let number = newDuration + 1;
+      while (usedInstallmentNumbers.has(number)) number += 1;
+      usedInstallmentNumbers.add(number);
+      return number;
+    };
     for (let index = 0; index < monthlyCount; index += 1) {
       const amount = index === monthlyCount - 1
         ? roundMoney(newRemainingBalance - allocated)
         : monthlyAmount;
       allocated = roundMoney(allocated + amount);
-      const dueDate = new Date(firstMonthlyDueDate);
-      dueDate.setMonth(dueDate.getMonth() + index + (paidInstallmentCredit > 0.005 ? 1 : 0));
+      const dueDate = addMonthsClamped(firstMonthlyDueDate, index);
       schedule.push({
-        installmentNumber: schedule.length + 1,
+        installmentNumber: nextAvailableInstallmentNumber(),
         amount,
         dueDate,
         paidAmount: 0,
@@ -1923,7 +1967,7 @@ const reviseInstallmentPlan = async (req, res) => {
     }
 
     const newScheduleTotal = roundMoney(schedule.reduce((sum, installment) => sum + installment.amount, 0));
-    const expectedScheduleTotal = includeDownPaymentRow
+    const expectedScheduleTotal = downPaymentFirst
       ? roundMoney(newTotalAmount - balanceDiscount)
       : roundMoney(newTotalAmount - downPayment - balanceDiscount);
     if (Math.abs(newScheduleTotal - expectedScheduleTotal) > 0.01) {
@@ -1963,6 +2007,7 @@ const reviseInstallmentPlan = async (req, res) => {
       invoiceSnapshot: plan.invoiceSnapshot?.toObject?.() || plan.invoiceSnapshot,
       installments: oldInstallments.map((installment) => ({
         installmentNumber: installment.installmentNumber,
+        isRevisionCredit: installment.isRevisionCredit === true,
         amount: installment.amount,
         paidAmount: installment.paidAmount,
         remainingAmount: installment.remainingAmount,
@@ -1979,20 +2024,20 @@ const reviseInstallmentPlan = async (req, res) => {
         installmentPlan: plan._id,
         installmentNumber: installment.installmentNumber,
         revisionNumber: nextRevision,
+        isRevisionCredit: installment.isRevisionCredit === true,
         amount: installment.amount,
         originalAmount: installment.amount,
         paidAmount: installment.paidAmount,
         remainingAmount,
         dueDate: installment.dueDate,
         status: remainingAmount <= 0 ? 'Paid' : installment.paidAmount > 0 ? 'Partially Paid' : 'Pending',
-        paidDate: installment.installmentNumber === 1 && includeDownPaymentRow && installment.paidAmount > 0
-          ? (plan.initialPaymentDate || previousSaleDate || sale.saleDate || now)
-          : undefined,
+        paidDate: installment.paidDate,
       };
     });
     const revisedInvoiceRemainingInstallmentCount = newInstallments.filter((installment) =>
       Number(installment.remainingAmount || 0) > 0.005 && !['Paid', 'Settled'].includes(installment.status)
     ).length;
+    const revisedScheduledInstallmentCount = schedule.filter((installment) => !installment.isRevisionCredit).length;
     await Installment.deleteMany({ shopId, installmentPlan: plan._id, revisionNumber: nextRevision });
     await Installment.insertMany(newInstallments);
 
@@ -2003,7 +2048,7 @@ const reviseInstallmentPlan = async (req, res) => {
       : newDuration < oldDuration ? 'Decrease' : 'Same';
     plan.lastRevisionChangedTerms = lastRevisionChangedTerms;
     plan.selectedDuration = newDuration;
-    plan.duration = schedule.length;
+    plan.duration = revisedScheduledInstallmentCount;
     plan.totalAmount = newTotalAmount;
     plan.balanceDiscount = balanceDiscount;
     plan.remainingBalance = newRemainingBalance;
@@ -2012,7 +2057,7 @@ const reviseInstallmentPlan = async (req, res) => {
     plan.firstDueDate = firstMonthlyDueDate;
     plan.invoiceSnapshot = {
       selectedDuration: newDuration,
-      duration: schedule.length,
+      duration: revisedScheduledInstallmentCount,
       remainingInstallmentCount: revisedInvoiceRemainingInstallmentCount,
       remainingInstallmentCountFrozen: true,
       downPayment,
@@ -2028,7 +2073,8 @@ const reviseInstallmentPlan = async (req, res) => {
       initialPaymentCountsAsFirstInstallment: Boolean(
         plan.invoiceSnapshot?.initialPaymentCountsAsFirstInstallment ?? plan.initialPaymentCountsAsFirstInstallment
       ),
-      installments: schedule.map(({ installmentNumber, amount, dueDate }) => ({ installmentNumber, amount, dueDate })),
+      installments: schedule.filter((installment) => !installment.isRevisionCredit)
+        .map(({ installmentNumber, amount, dueDate }) => ({ installmentNumber, amount, dueDate })),
       createdAt: now,
     };
     plan.markModified('invoiceSnapshot');
@@ -2037,11 +2083,12 @@ const reviseInstallmentPlan = async (req, res) => {
     sale.markupPercentage = markupPercentage;
     sale.markupAmount = markupAmount;
     sale.totalWithMarkup = newTotalAmount;
-    sale.installmentDuration = schedule.length;
+    sale.installmentDuration = revisedScheduledInstallmentCount;
     sale.selectedInstallmentDuration = newDuration;
     sale.remainingBalance = newRemainingBalance;
     sale.paymentStatus = newRemainingBalance <= 0 ? 'Paid' : 'Unpaid';
-    sale.installmentScheduleSnapshot = schedule.map(({ installmentNumber, amount, dueDate }) => ({ installmentNumber, amount, dueDate }));
+    sale.installmentScheduleSnapshot = schedule.filter((installment) => !installment.isRevisionCredit)
+      .map(({ installmentNumber, amount, dueDate }) => ({ installmentNumber, amount, dueDate }));
     await sale.save();
 
     // Keep the overall balance shown on any previously issued receipt aligned

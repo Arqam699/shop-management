@@ -33,6 +33,11 @@ const installmentSchema = new mongoose.Schema(
       index: true,
     },
 
+    isRevisionCredit: {
+      type: Boolean,
+      default: false,
+    },
+
     // Original scheduled amount.
     // Payment hone ke baad ye value change NAHI hogi.
     amount: {
