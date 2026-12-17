@@ -1922,7 +1922,7 @@ export const Layout = ({ children }) => {
 
           {/* LEFT */}
 
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-3">
 
             {/* MOBILE */}
 
@@ -2227,9 +2227,9 @@ export const Layout = ({ children }) => {
     setDesktopOpenMenu(null);
     setDesktopMoreOpen(false);
   }}
-  className="relative hidden shrink-0 border-b border-slate-200/80 bg-white/90 shadow-lg lg:block"
+  className="relative hidden shrink-0 items-center border-b border-slate-200/80 bg-white/90 shadow-lg lg:flex"
 >
-  <nav aria-label="Main navigation" className="h-[50px] min-w-0 overflow-x-auto">
+  <nav aria-label="Main navigation" className="h-[50px] min-w-0 flex-1 overflow-x-auto">
     <div className="flex w-max min-w-full items-center justify-start gap-5.5 px-4 py-1 2xl:justify-center">
       {desktopNavItems.map((item) => {
         const Icon = item.icon;
@@ -2464,6 +2464,13 @@ export const Layout = ({ children }) => {
     )}
 </div>
 
+        <div className="z-20 flex shrink-0 items-start bg-[#f5f7fb] px-3 print:hidden sm:px-5 lg:px-7">
+          <div role="group" aria-label="Page history" className="flex items-center rounded-b-xl border border-t-0 border-slate-200 bg-white px-1 shadow-sm">
+            <button type="button" aria-label="Go back" title="Back" disabled={historyBounds.current <= historyBounds.start} onClick={() => navigate(-1)} className="flex h-8 w-9 items-center justify-center rounded-lg text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-30"><ChevronLeft className="h-5 w-5" /></button>
+            <button type="button" aria-label="Go forward" title="Forward" disabled={historyBounds.current >= historyBounds.end} onClick={() => navigate(1)} className="flex h-8 w-9 items-center justify-center rounded-lg text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
+          </div>
+        </div>
+
         {selectedActivityNotification && (
           <div
             className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm"
@@ -2565,11 +2572,6 @@ export const Layout = ({ children }) => {
           <ShopNoticeBanner />
           {children}
         </main>
-
-        <div role="group" aria-label="Page history" className="fixed bottom-20 left-3 z-40 flex gap-1 rounded-2xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur-sm print:hidden lg:bottom-5 lg:left-5">
-          <button type="button" aria-label="Go back" title="Back" disabled={historyBounds.current <= historyBounds.start} onClick={() => navigate(-1)} className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-30"><ChevronLeft className="h-5 w-5" /></button>
-          <button type="button" aria-label="Go forward" title="Forward" disabled={historyBounds.current >= historyBounds.end} onClick={() => navigate(1)} className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
-        </div>
 
         <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200/90 bg-white/95 px-1 pt-1.5 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-xl lg:hidden">
           {mobileNavItems.map(({ name, path, icon: Icon }) => {
