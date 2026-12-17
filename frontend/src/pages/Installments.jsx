@@ -1,3 +1,4 @@
+import DateInput from '../components/DateInput';
 import { Fragment, useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../utils/api';
@@ -238,7 +239,7 @@ const Installments = () => {
           day: '2-digit',
           month: 'short',
           year: 'numeric',
-        });
+        }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
   };
 
   const formatPlanTime = (dateValue) => {
@@ -480,14 +481,14 @@ const Installments = () => {
           {filterPreset === 'custom' && (
             <div className="flex items-center space-x-2 text-xs font-bold text-slate-500">
               <Calendar className="w-4 h-4 text-indigo-600 shrink-0" />
-              <input
+              <DateInput
                 type="date"
                 value={customStartDate}
                 onChange={(e) => setCustomStartDate(e.target.value)}
                 className="border border-slate-200 rounded-lg px-2 py-1 focus:outline-none bg-white text-slate-900"
               />
               <span>to</span>
-              <input
+              <DateInput
                 type="date"
                 value={customEndDate}
                 onChange={(e) => setCustomEndDate(e.target.value)}

@@ -1795,6 +1795,80 @@ const applyInstallmentBalanceDiscount = async (req, res) => {
   }
 };
 
+const editInitialPayment = async (req, res) => {
+  try {
+    const shopId = req.shopId;
+    const plan = await InstallmentPlan.findOne({ _id: req.params.id, shopId });
+    if (!plan) return res.status(404).json({ message: 'Installment plan not found.' });
+    const sale = await Sale.findOne({ _id: plan.sale, shopId });
+    if (!sale) return res.status(404).json({ message: 'Sale not found.' });
+    const amount = Number(req.body.amount);
+    const paymentDate = new Date(req.body.paymentDate);
+    if (!Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.001 || !req.body.paymentDate || Number.isNaN(paymentDate.getTime()) || paymentDate > new Date()) {
+      return res.status(400).json({ message: 'Enter a valid positive amount and payment date that is not in the future.' });
+    }
+    const isDownPayment = plan.treatDownPaymentAsFirstInstallment && Number(plan.downPayment) > 0;
+    const oldAmount = roundMoney(isDownPayment ? plan.downPayment : plan.initialInstallmentPaidAmount);
+    if (!oldAmount || (!isDownPayment && plan.initialPaymentType !== 'FirstInstallment')) {
+      return res.status(400).json({ message: 'No initial first-installment payment was found.' });
+    }
+    const installments = await Installment.find({ shopId, installmentPlan: plan._id, ...revisionFilter(Number(plan.revisionNumber || 0)), isArchived: { $ne: true } }).sort({ installmentNumber: 1 });
+    const first = installments.find((item) => Number(item.installmentNumber) === 1 && !item.isRevisionCredit);
+    if (!first || Math.abs(Number(first.paidAmount || 0) - oldAmount) > 0.01 || Math.abs(Number(first.amount || 0) - oldAmount) > 0.01) {
+      return res.status(409).json({ message: 'This initial payment has additional allocations or later payments on month 1 and cannot be edited automatically.' });
+    }
+    const deltaCents = Math.round((amount - oldAmount) * 100);
+    const later = installments.filter((item) => item !== first && !item.isRevisionCredit && Number(item.remainingAmount || 0) > 0.005 && !item.isSettledByPlanPayment);
+    const availableCents = later.reduce((sum, item) => sum + Math.round(Number(item.remainingAmount || 0) * 100), 0);
+    if ((deltaCents !== 0 && !later.length) || deltaCents > availableCents || deltaCents > Math.round(Number(plan.remainingBalance || 0) * 100)) {
+      return res.status(400).json({ message: 'The change cannot be spread across the remaining unpaid installments.' });
+    }
+    let remaining = Math.abs(deltaCents);
+    while (remaining > 0) {
+      const targets = later.filter((item) => deltaCents < 0 || Number(item.remainingAmount) > 0.005);
+      if (!targets.length) return res.status(400).json({ message: 'Insufficient unpaid balance for this change.' });
+      const share = Math.max(1, Math.floor(remaining / targets.length));
+      for (const item of targets) {
+        if (!remaining) break;
+        const cents = Math.min(remaining, share, deltaCents > 0 ? Math.round(item.remainingAmount * 100) : remaining);
+        const adjustment = (deltaCents > 0 ? -cents : cents) / 100;
+        item.amount = roundMoney(item.amount + adjustment);
+        item.originalAmount = item.amount;
+        item.remainingAmount = roundMoney(item.remainingAmount + adjustment);
+        item.status = item.remainingAmount <= 0.005 ? 'Paid' : item.paidAmount > 0 ? 'Partially Paid' : new Date(item.dueDate) < new Date() ? 'Overdue' : 'Pending';
+        remaining -= cents;
+      }
+    }
+    first.amount = amount;
+    first.originalAmount = amount;
+    first.paidAmount = amount;
+    first.remainingAmount = 0;
+    first.paidDate = paymentDate;
+    first.status = 'Paid';
+    plan.initialPaymentDate = paymentDate;
+    if (isDownPayment) { plan.downPayment = amount; sale.downPayment = amount; }
+    else { plan.initialInstallmentPaidAmount = amount; sale.initialInstallmentPaidAmount = amount; }
+    plan.remainingBalance = roundMoney(Number(plan.remainingBalance || 0) - deltaCents / 100);
+    plan.status = plan.remainingBalance <= 0.005 ? 'Completed' : installments.some((item) => item.remainingAmount > 0.005 && new Date(item.dueDate) < new Date()) ? 'Overdue' : 'Active';
+    sale.remainingBalance = plan.remainingBalance;
+    sale.paymentStatus = plan.remainingBalance <= 0.005 ? 'Paid' : 'Unpaid';
+    const snapshot = plan.invoiceSnapshot?.toObject?.() || plan.invoiceSnapshot || {};
+    if (isDownPayment) snapshot.downPayment = amount; else snapshot.initialInstallmentPaidAmount = amount;
+    snapshot.financedAmount = plan.remainingBalance;
+    snapshot.installments = installments.filter((item) => !item.isRevisionCredit).map((item) => ({ installmentNumber: item.installmentNumber, amount: item.amount, remainingAmount: item.remainingAmount, dueDate: item.dueDate }));
+    plan.invoiceSnapshot = snapshot;
+    plan.markModified('invoiceSnapshot');
+    sale.installmentScheduleSnapshot = snapshot.installments;
+    await Promise.all(installments.map((item) => item.save()));
+    await plan.save();
+    await sale.save();
+    return res.json({ success: true, message: 'Initial payment updated.' });
+  } catch (error) {
+    console.error('EDIT INITIAL PAYMENT ERROR:', error);
+    return res.status(500).json({ message: 'Failed to update initial payment.', error: error.message });
+  }
+};
+
 const reviseInstallmentPlan = async (req, res) => {
   try {
     const shopId = req.shopId;
@@ -1898,7 +1972,9 @@ const reviseInstallmentPlan = async (req, res) => {
         return {
           installmentNumber: Number(item.installmentNumber),
           amount: paidAmount,
-          dueDate: item.dueDate,
+          dueDate: saleDateShiftMs && item.dueDate
+            ? new Date(new Date(item.dueDate).getTime() + saleDateShiftMs)
+            : item.dueDate,
           paidAmount,
           paidDate: item.paidDate || item.settledDate,
         };
@@ -2136,5 +2212,6 @@ module.exports = {
   getDueInstallments,
   payInstallment,
   reviseInstallmentPlan,
+  editInitialPayment,
   applyInstallmentBalanceDiscount,
 };

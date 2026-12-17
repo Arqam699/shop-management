@@ -8,6 +8,7 @@ const {
   payInstallment,
   getDueInstallments,
   reviseInstallmentPlan,
+  editInitialPayment,
   applyInstallmentBalanceDiscount,
 } = require('../controllers/installmentController');
 
@@ -31,6 +32,7 @@ router.get('/due', protect, getDueInstallments);
 // ======================================================
 router.get('/:id', protect, getInstallmentPlanById);
 router.put('/:id/revise', protect, reviseInstallmentPlan);
+router.put('/:id/initial-payment', protect, editInitialPayment);
 router.post('/:id/discount', protect, applyInstallmentBalanceDiscount);
 
 // ======================================================

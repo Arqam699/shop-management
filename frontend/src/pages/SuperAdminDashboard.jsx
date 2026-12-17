@@ -1164,7 +1164,7 @@ const SuperAdminDashboard = () => {
         month: 'short',
         year: 'numeric',
       }
-    );
+    ).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
   };
 
   const formatPakistanDateTime = (date) => {
@@ -1186,7 +1186,7 @@ const SuperAdminDashboard = () => {
         minute: '2-digit',
         hour12: true,
       }
-    );
+    ).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
   };
 
   // =====================================================

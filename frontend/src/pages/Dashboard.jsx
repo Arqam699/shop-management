@@ -1,3 +1,5 @@
+import { normalizeDateDisplay } from '../components/DateInput';
+import DateInput from '../components/DateInput';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
@@ -257,12 +259,12 @@ const Dashboard = () => {
 
   const formatDate = (date) => {
     if (!date) return 'N/A';
-    return PAKISTAN_DATE_FORMATTER.format(new Date(date));
+    return normalizeDateDisplay(PAKISTAN_DATE_FORMATTER.format(new Date(date)));
   };
 
   const formatDateTime = (dateStr) => {
     if (!dateStr) return 'N/A';
-    return PAKISTAN_DATETIME_FORMATTER.format(new Date(dateStr));
+    return normalizeDateDisplay(PAKISTAN_DATETIME_FORMATTER.format(new Date(dateStr)));
   };
 
   // =========================================================
@@ -291,7 +293,7 @@ const Dashboard = () => {
     const customerName =
       inst.installmentPlan?.customer?.fullName || 'Customer';
     const productName = inst.installmentPlan?.product?.name || 'Item';
-    const dueDateFormatted = new Date(inst.dueDate).toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi' });
+    const dueDateFormatted = new Date(inst.dueDate).toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric' }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
 
     const message = `*⚠️ URGENT INSTALLMENT REMINDER*
 ━━━━━━━━━━━━━━━━━━━━
@@ -330,7 +332,7 @@ Agar aap payment already kar chuke hain to is message ko ignore karein ya paymen
     { length: Math.ceil(indexRecordRows.length / 12) },
     (_, pageIndex) => indexRecordRows.slice(pageIndex * 12, (pageIndex + 1) * 12)
   );
-  const indexRecordPrintedDate = PAKISTAN_DATE_FORMATTER.format(new Date());
+  const indexRecordPrintedDate = normalizeDateDisplay(PAKISTAN_DATE_FORMATTER.format(new Date()));
   const indexMoney = (value) => Number(value || 0).toLocaleString('en-PK');
 
   const fullDigits = (value) => {
@@ -819,7 +821,7 @@ Agar aap payment already kar chuke hain to is message ko ignore karein ya paymen
       'Invoice ID,Customer Name,Product,Qty,Net Price,Payment Method,Date & Time';
 
     const rows = exportSales.map((s) => {
-      const dateFormatted = new Date(s.saleDate).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
+      const dateFormatted = new Date(s.saleDate).toLocaleString('en-PK', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
       return `"${s.saleId || ''}","${s.customer?.fullName || 'Walk-in'}","${
         s.product?.name || 'Deleted Product'
       }",${s.quantity || 0},${s.finalTotal || 0},"${s.paymentType || ''}","${dateFormatted}"`;
@@ -1576,7 +1578,7 @@ Agar aap payment already kar chuke hain to is message ko ignore karein ya paymen
               <div className="hidden print-footer px-3 py-2 border-t border-slate-300">
                 <div className="flex items-center justify-between text-[8px] font-bold text-slate-600">
                   <span>Total Records: {indexRecordRows.length}</span>
-                  <span>Printed: {new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })}</span>
+                  <span>Printed: {new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`)}</span>
                 </div>
               </div>
             )}
@@ -1623,7 +1625,7 @@ Agar aap payment already kar chuke hain to is message ko ignore karein ya paymen
               <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
                 <CalendarRange className="w-4 h-4 text-blue-600" />
                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">From</span>
-                <input
+                <DateInput
                   type="date"
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
@@ -1635,7 +1637,7 @@ Agar aap payment already kar chuke hain to is message ko ignore karein ya paymen
 
               <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
                 <CalendarRange className="w-4 h-4 text-violet-600" />
-                <input
+                <DateInput
                   type="date"
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}

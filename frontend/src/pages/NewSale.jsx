@@ -1,3 +1,4 @@
+import DateInput from '../components/DateInput';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -68,8 +69,13 @@ const formatDateTimeLocal = (date) => {
   return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`;
 };
 
+
 const pakistanDateTimeToIso = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value || '')) return null;
+  const [year, month, day, hour, minute] = value.split(/[-T:]/).map(Number);
+  const check = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  if (year < 100 || check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 ||
+      check.getUTCDate() !== day || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute) return null;
   const date = new Date(`${value}:00+05:00`);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
@@ -149,7 +155,11 @@ const NewSale = () => {
   const [discount, setDiscount] = useState('');
   const [cashPaymentStatus, setCashPaymentStatus] = useState('Paid');
   const [cashDownPayment, setCashDownPayment] = useState('');
-  const [cashSaleDate, setCashSaleDate] = useState(() => formatDateTimeLocal(new Date()));
+  const [initialSaleDateTime] = useState(() => formatDateTimeLocal(new Date()));
+  const [saleDateInput, setSaleDateInput] = useState(() => initialSaleDateTime.slice(0, 10));
+  const initialHour = Number(initialSaleDateTime.slice(11, 13));
+  const saleTimeDisplay = `${String(initialHour % 12 || 12).padStart(2, '0')}:${initialSaleDateTime.slice(14, 16)} ${initialHour >= 12 ? 'PM' : 'AM'}`;
+  const cashSaleDate = saleDateInput ? `${saleDateInput}T${initialSaleDateTime.slice(11)}` : '';
 
   /* =========================================================
      INSTALLMENT VALUES
@@ -2395,10 +2405,17 @@ if (invalidDate) {
           <section className="premium-card p-4 sm:p-5 space-y-3">
             <div>
               <h2 className="text-sm font-black text-slate-900">Sale date &amp; time</h2>
-              <p className="mt-1 text-xs text-slate-500">Defaults to now. Change it if the sale happened at a different time.</p>
+              <p className="mt-1 text-xs text-slate-500">Time is set automatically when this form opens. You can change the date.</p>
             </div>
-            <input type="datetime-local" required value={cashSaleDate} onChange={(event) => setCashSaleDate(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 focus:bg-white sm:max-w-sm" />
-            <p className="mt-1 text-[10px] text-slate-400">Date and time are entered in Pakistan Standard Time (PKT, UTC+5).</p>
+            <div className="flex flex-wrap gap-3">
+              <label className="text-xs font-bold text-slate-700">Date (DD-MMM-YYYY)
+                <DateInput required value={saleDateInput} onChange={(event) => setSaleDateInput(event.target.value)} className="mt-1 flex h-11 w-40 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-800 focus-within:border-blue-500" />
+              </label>
+              <div className="text-xs font-bold text-slate-700">Time (automatic)
+                <div className="mt-1 flex h-11 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-800">{saleTimeDisplay}</div>
+              </div>
+            </div>
+            <p className="mt-1 text-[10px] text-slate-400">Date and time use Pakistan Standard Time (PKT, UTC+5).</p>
           </section>
 
           {isCashSale && (
@@ -2889,7 +2906,7 @@ if (invalidDate) {
 
                         <label className="block text-[11px] font-semibold text-slate-600">
                           Due date
-                            <input
+                            <DateInput
                               type="date"
                               value={
                                 item.dueDate ||

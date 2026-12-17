@@ -866,7 +866,7 @@ const Login = () => {
                       </div>
                     </div>
                   ))}
-                  <p className="mt-3 text-[11px] leading-relaxed text-emerald-900">Save the password now. It is shown only in this assistant and is not emailed. Your demo expires {new Date(demoResult.expiresAt).toLocaleDateString()}.</p>
+                  <p className="mt-3 text-[11px] leading-relaxed text-emerald-900">Save the password now. It is shown only in this assistant and is not emailed. Your demo expires {new Date(demoResult.expiresAt).toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`)}.</p>
                   <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-semibold leading-relaxed text-amber-900">
                     After the 7-day demo, access will end. Contact the administrator to activate your account. Monthly charge: <strong>Rs. 2,000/month</strong>. For a concession, please contact the administrator.
                   </p>

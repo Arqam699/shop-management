@@ -1,3 +1,4 @@
+import DateInput from '../components/DateInput';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../utils/api';
@@ -1327,7 +1328,7 @@ const Inventory = () => {
 
                   <CalendarRange className="w-3.5 h-3.5 text-blue-600" />
 
-                  <input
+                  <DateInput
                     type="date"
                     value={
                       customStartDate
@@ -1350,7 +1351,7 @@ const Inventory = () => {
 
                   <CalendarRange className="w-3.5 h-3.5 text-violet-600" />
 
-                  <input
+                  <DateInput
                     type="date"
                     value={
                       customEndDate

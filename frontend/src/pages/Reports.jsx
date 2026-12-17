@@ -1,3 +1,4 @@
+import DateInput from '../components/DateInput';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
@@ -246,7 +247,7 @@ const Expenses = () => {
     const headers = ['Voucher ID,Expense Title,Category,Amount,Date & Time,Notes'];
 
     const rows = filteredExpenses.map((e) => {
-      const dateFormatted = new Date(e.expenseDate).toLocaleDateString('en-PK');
+      const dateFormatted = new Date(e.expenseDate).toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
       return `"${e.expenseId}","${e.title}","${e.category}",${e.amount},"${dateFormatted}","${e.notes || ''}"`;
     });
 
@@ -434,7 +435,7 @@ const Expenses = () => {
             <div className="flex items-center gap-2 text-xs font-bold text-slate-500 animate-[pageEnter_0.2s_ease-out]">
               <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
                 <CalendarRange className="w-3.5 h-3.5 text-blue-600" />
-                <input
+                <DateInput
                   type="date"
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
@@ -446,7 +447,7 @@ const Expenses = () => {
 
               <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
                 <CalendarRange className="w-3.5 h-3.5 text-violet-600" />
-                <input
+                <DateInput
                   type="date"
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}
@@ -525,7 +526,7 @@ const Expenses = () => {
                         day: '2-digit',
                         month: 'short',
                         year: 'numeric',
-                      })}
+                      }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`)}
                     </td>
 
                     <td className="px-6 py-3.5 text-center">
@@ -670,7 +671,7 @@ const Expenses = () => {
                 <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">
                   Expense Date (Leave empty for Today)
                 </label>
-                <input
+                <DateInput
                   type="date"
                   name="expenseDate"
                   value={formData.expenseDate}

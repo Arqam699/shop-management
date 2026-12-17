@@ -1,3 +1,4 @@
+import DateInput from '../components/DateInput';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import api from '../utils/api';
@@ -446,7 +447,7 @@ const EditSale = () => {
               <div className="grid gap-4 rounded-2xl border border-blue-500/15 bg-blue-500/5 p-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="saleDate" className="mb-2 block text-[10px] font-black uppercase tracking-wider text-slate-500">Sale date</label>
-                  <input id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500" />
+                  <DateInput id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500" />
                 </div>
                 <div>
                   <label className="mb-2 block text-[10px] font-black uppercase tracking-wider text-slate-500">Customer (Optional)</label>
@@ -596,13 +597,13 @@ const EditSale = () => {
                   {hasInstallmentPaymentHistory ? (
                     <>
                       <label htmlFor="saleDate" className="mb-2 block text-[10px] font-black uppercase tracking-wider text-slate-500">Sale date (editable)</label>
-                      <input id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 sm:max-w-xs" />
+                      <DateInput id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 sm:max-w-xs" />
                       <p className="mt-1.5 text-[10px] font-semibold text-slate-500">The invoice date and installment due dates will shift to match the updated sale date. Recorded payment dates stay unchanged.</p>
                     </>
                   ) : (
                     <>
                       <label htmlFor="saleDate" className="mb-2 block text-[10px] font-black uppercase tracking-wider text-slate-500">Sale date</label>
-                      <input id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 sm:max-w-xs" />
+                      <DateInput id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 sm:max-w-xs" />
                     </>
                   )}
                 </div>

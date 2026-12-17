@@ -351,7 +351,7 @@ const CustomerLedger = () => {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
-    });
+    }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
   };
 
   const formatDateTime = (date) => {
@@ -365,7 +365,7 @@ const CustomerLedger = () => {
       hour: '2-digit',
       minute: '2-digit',
       timeZone: 'Asia/Karachi',
-    })} PKT`;
+    }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`)} PKT`;
   };
 
   const getId = (value) => {
@@ -1925,7 +1925,7 @@ const getPaymentScore = (customer) => {
               )}
               {ledger.customer.defaulterMarkedAt && (
                 <p className="mt-1 text-[10px] font-semibold text-rose-600">
-                  Marked on {new Date(ledger.customer.defaulterMarkedAt).toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric' })}
+                  Marked on {new Date(ledger.customer.defaulterMarkedAt).toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric' }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`)}
                 </p>
               )}
             </div>

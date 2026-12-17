@@ -180,7 +180,7 @@ const formatDate = (value) => {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
-  });
+  }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
 };
 
 const formatAddedAt = (value) => {

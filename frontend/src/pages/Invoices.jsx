@@ -1,3 +1,4 @@
+import DateInput from '../components/DateInput';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -625,7 +626,7 @@ const Invoices = () => {
             <div className="flex items-center gap-2 text-xs font-bold text-slate-500 animate-[pageEnter_0.2s_ease-out]">
               <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
                 <CalendarRange className="w-3.5 h-3.5 text-blue-600" />
-                <input
+                <DateInput
                   type="date"
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
@@ -637,7 +638,7 @@ const Invoices = () => {
 
               <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
                 <CalendarRange className="w-3.5 h-3.5 text-violet-600" />
-                <input
+                <DateInput
                   type="date"
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}

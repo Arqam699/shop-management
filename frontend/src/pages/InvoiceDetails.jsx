@@ -196,7 +196,7 @@ const InvoiceDetails = () => {
       hour: '2-digit',
       minute: '2-digit',
       hour12: true,
-    });
+    }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
   };
 
   const getImageSource = (image) => {
@@ -459,7 +459,7 @@ const InvoiceDetails = () => {
             Tax Invoice / Sale Receipt
           </span>
           <p className="invoice-printed-date">
-            Printed: {new Date().toLocaleString('en-PK')}
+            Printed: {new Date().toLocaleString('en-PK', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`)}
           </p>
           </div>
           <div className="self-start text-right">

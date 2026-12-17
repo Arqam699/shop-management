@@ -1,3 +1,4 @@
+import DateInput from '../components/DateInput';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -155,7 +156,7 @@ const InstallmentPlanDetails = () => {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
-    });
+    }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`);
   };
 
   const formatTime = (date) => {
@@ -374,7 +375,7 @@ const InstallmentPlanDetails = () => {
 
     setEditPaymentLoading(true);
     try {
-      const response = await api.put(`/api/payments/${editingPayment._id}`, {
+      const response = await api.put(editingPayment.initialPayment ? `/api/installments/${id}/initial-payment` : `/api/payments/${editingPayment._id}`, {
         amount,
         paymentDate: editPaymentDate,
       });
@@ -2259,11 +2260,13 @@ Thank you - ${
                       );
                     const installmentPaymentEntries =
                       getInstallmentPaymentEntries(inst);
+                    const initialAmount = Number(plan?.treatDownPaymentAsFirstInstallment ? plan?.downPayment : plan?.initialInstallmentPaidAmount || 0);
+                    const canEditInitial = Number(inst.installmentNumber) === 1 && initialAmount > 0 && (plan?.treatDownPaymentAsFirstInstallment || plan?.initialPaymentType === 'FirstInstallment');
                     const receivedThisMonth = roundMoney(
                       installmentPaymentEntries.length
                         ? installmentPaymentEntries.reduce(
                             (sum, entry) => sum + Number(entry.amount || 0),
-                            0
+                            canEditInitial ? initialAmount : 0
                           )
                         : paidAmount
                     );
@@ -2300,6 +2303,12 @@ Thank you - ${
                         <td className="px-5 py-4 font-black text-emerald-600">
                           {formatMoney(
                             receivedThisMonth
+                          )}
+                          {canEditInitial && (
+                            <div className="mt-1.5 flex items-center gap-2 text-[10px] font-semibold text-slate-600">
+                              <span>Initial {formatDate(plan?.initialPaymentDate || sale?.saleDate)}: {formatMoney(initialAmount)}</span>
+                              <button type="button" onClick={() => startEditingPayment({ _id: 'initial', initialPayment: true, amount: initialAmount, paymentDate: plan?.initialPaymentDate || sale?.saleDate })} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-black text-blue-700 hover:bg-blue-50"><Pencil size={10} /> Edit</button>
+                            </div>
                           )}
                           {installmentPaymentEntries.length > 0 && (
                             <div className="mt-1.5 space-y-1 border-t border-emerald-100 pt-1.5 text-[10px] font-semibold leading-4 text-slate-600">
@@ -2665,7 +2674,7 @@ Thank you - ${
               </label>
               <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
                 Payment Date
-                <input type="date" required max={getLocalDateInputValue()} value={editPaymentDate} onChange={(event) => setEditPaymentDate(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500" />
+                <DateInput type="date" required max={getLocalDateInputValue()} value={editPaymentDate} onChange={(event) => setEditPaymentDate(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500" />
               </label>
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
@@ -2829,7 +2838,7 @@ Thank you - ${
                   <label htmlFor="installmentPaymentDate" className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-slate-500">
                     Payment Received Date
                   </label>
-                  <input
+                  <DateInput
                     id="installmentPaymentDate"
                     type="date"
                     value={paymentDate}
@@ -3081,7 +3090,7 @@ Thank you - ${
               <small>Phone: {settings.shopPhone}</small>
             )}
             <div className="print-date">
-              Printed: {new Date().toLocaleString('en-PK')}
+              Printed: {new Date().toLocaleString('en-PK', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`)}
             </div>
           </div>
 

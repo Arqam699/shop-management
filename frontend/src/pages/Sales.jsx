@@ -1,3 +1,4 @@
+import DateInput from '../components/DateInput';
 ﻿import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../utils/api';
@@ -409,7 +410,7 @@ const Sales = () => {
                 day: '2-digit',
                 month: 'short',
                 year: 'numeric',
-              })}
+              }).replace(/\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b/g, (_, day, month, year) => `${day.padStart(2, '0')}-${month.toUpperCase()}-${year}`)}
             </p>
             <p className="mt-0.5 text-[10px] font-medium text-slate-400">
               {formatSaleTime(saleDate)}
@@ -591,7 +592,7 @@ const Sales = () => {
               <div className="flex items-center gap-2 text-xs font-bold text-slate-500 animate-[pageEnter_0.2s_ease-out]">
                 <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
                   <CalendarRange className="w-3.5 h-3.5 text-blue-600" />
-                  <input
+                  <DateInput
                     type="date"
                     value={customStartDate}
                     onChange={(e) => setCustomStartDate(e.target.value)}
@@ -603,7 +604,7 @@ const Sales = () => {
 
                 <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
                   <CalendarRange className="w-3.5 h-3.5 text-violet-600" />
-                  <input
+                  <DateInput
                     type="date"
                     value={customEndDate}
                     onChange={(e) => setCustomEndDate(e.target.value)}

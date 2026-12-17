@@ -7,6 +7,7 @@ import {
   NavLink,
   useLocation,
   useNavigate,
+  useNavigationType,
 } from 'react-router-dom';
 
 import { useAuth } from '../context/AuthContext';
@@ -43,6 +44,7 @@ import {
   CircleUserRound,
   Bot,
   ChevronRight,
+  ChevronLeft,
   Code2,
   MoreHorizontal,
   Download,
@@ -1049,6 +1051,31 @@ export const Layout = ({ children }) => {
   const { settings } = useSettings();
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const [historyBounds, setHistoryBounds] = useState(() => {
+    const index = window.history.state?.idx ?? 0;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('shop-page-history') || 'null');
+      if (saved && Number.isInteger(saved.start) && Number.isInteger(saved.end) && index >= saved.start && index <= saved.end + 1) {
+        return { start: saved.start, current: index, end: navigationType === 'PUSH' ? index : Math.max(saved.end, index) };
+      }
+    } catch { /* Storage may be unavailable. */ }
+    return { start: index, current: index, end: index };
+  });
+
+  useEffect(() => {
+    const index = window.history.state?.idx;
+    if (typeof index !== 'number') return;
+    setHistoryBounds((previous) => ({
+      start: Math.min(previous.start, index),
+      current: index,
+      end: navigationType === 'PUSH' ? index : Math.max(previous.end, index),
+    }));
+  }, [location.key, navigationType]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('shop-page-history', JSON.stringify(historyBounds)); } catch { /* Navigation still works without storage. */ }
+  }, [historyBounds]);
 
   const pageTitle = getPageTitle(
     location.pathname,
@@ -2538,6 +2565,11 @@ export const Layout = ({ children }) => {
           <ShopNoticeBanner />
           {children}
         </main>
+
+        <div role="group" aria-label="Page history" className="fixed bottom-20 left-3 z-40 flex gap-1 rounded-2xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur-sm print:hidden lg:bottom-5 lg:left-5">
+          <button type="button" aria-label="Go back" title="Back" disabled={historyBounds.current <= historyBounds.start} onClick={() => navigate(-1)} className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-30"><ChevronLeft className="h-5 w-5" /></button>
+          <button type="button" aria-label="Go forward" title="Forward" disabled={historyBounds.current >= historyBounds.end} onClick={() => navigate(1)} className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
+        </div>
 
         <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200/90 bg-white/95 px-1 pt-1.5 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-xl lg:hidden">
           {mobileNavItems.map(({ name, path, icon: Icon }) => {
