@@ -1,4 +1,5 @@
 import axios from 'axios';
+import toast from 'react-hot-toast';
 import { getDeviceId } from './deviceIdentity';
 import { addActivityNotification } from './activityNotifications';
 
@@ -250,6 +251,17 @@ api.interceptors.response.use(
     // anonymous state on the login page, not a revoked session.
     const isAnonymousAuthCheck =
       isCurrentAdminRequest && code === 'AUTH_REQUIRED';
+
+    if (!isCurrentAdminRequest && !error.config?.silentErrorToast && !axios.isCancel(error)) {
+      const message = typeof data?.message === 'string' && data.message.trim()
+        ? data.message
+        : error.code === 'ECONNABORTED'
+          ? 'Request timed out. Please try again.'
+          : !error.response
+            ? 'Cannot connect to the server. Check your connection and try again.'
+            : 'Something went wrong. Please try again.';
+      toast.error(message, { id: 'api-error' });
+    }
 
     if (
       !isLoginRequest &&

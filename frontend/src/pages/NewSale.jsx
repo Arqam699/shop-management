@@ -196,6 +196,10 @@ const NewSale = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  useEffect(() => {
+    if (errorMsg) toast.error(errorMsg, { id: 'api-error' });
+  }, [errorMsg]);
+
   /* =========================================================
      LOAD DATA
   ========================================================= */
@@ -237,7 +241,6 @@ const NewSale = () => {
           'Unable to load customers and products.';
 
         setErrorMsg(message);
-        toast.error(message);
       }
     };
 
@@ -1633,7 +1636,6 @@ if (invalidDate) {
         'Unable to create sale.';
 
       setErrorMsg(message);
-      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -2424,7 +2426,7 @@ if (invalidDate) {
                 <h2 className="text-sm font-black text-slate-900">Cash Payment</h2>
                 <p className="mt-1 text-xs text-slate-500">Record full payment, a down payment, or leave the sale fully unpaid.</p>
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3 sm:gap-3">
                 {[
                   { value: 'Paid', label: 'Paid in Full' },
                   { value: 'Partial', label: 'Down Payment' },

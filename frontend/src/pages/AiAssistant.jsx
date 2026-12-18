@@ -675,7 +675,7 @@ export default function AiAssistant() {
           }
         `}</style>
 
-        <div className="relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden bg-[#f4f6fa]">
+        <div className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-[#f4f6fa]">
 
           <div className="absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-100/60 blur-[100px]" />
 
@@ -867,7 +867,7 @@ export default function AiAssistant() {
         }
       `}</style>
 
-      <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#f4f6fa] text-slate-800">
+      <div className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#f4f6fa] text-slate-800">
 
         {/* ================================================================
             BACKGROUND

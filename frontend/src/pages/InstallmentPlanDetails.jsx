@@ -59,6 +59,9 @@ const InstallmentPlanDetails = () => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (error) toast.error(error, { id: 'api-error' });
+  }, [error]);
 
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedInstallment, setSelectedInstallment] = useState(null);

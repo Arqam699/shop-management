@@ -1031,8 +1031,8 @@ const Payments = () => {
                 </button>
               </div>
 
-              <div className="p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
-                <div className="grid grid-cols-3 gap-3 text-xs bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center font-bold">
+              <div className="min-h-0 space-y-4 overflow-y-auto p-3 sm:p-6 custom-scrollbar flex-1">
+                <div className="grid grid-cols-1 gap-3 text-xs bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center font-bold min-[420px]:grid-cols-3">
                   <div>
                     <span className="text-[9px] uppercase font-black text-slate-400 block">Product</span>
                     <p className="text-slate-800 font-black mt-0.5 truncate">{selectedInvoiceGroup.product?.name || 'Item'}</p>
@@ -1049,8 +1049,8 @@ const Payments = () => {
                   </div>
                 </div>
 
-                <div className="border border-slate-200 rounded-2xl overflow-hidden text-xs">
-                  <table className="w-full text-left">
+                <div className="overflow-x-auto border border-slate-200 rounded-2xl text-xs">
+                  <table className="w-full min-w-[540px] text-left">
                     <thead className="bg-slate-50 border-b font-black text-slate-400 uppercase text-[9px] tracking-wider">
                       <tr>
                         <th className="px-4 py-3">Installment</th>

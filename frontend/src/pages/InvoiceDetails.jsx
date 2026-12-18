@@ -426,10 +426,10 @@ const InvoiceDetails = () => {
         )}
         <div className="relative z-10">
         {/* SHOP HEADER */}
-        <div className="grid grid-cols-[35mm_minmax(0,1fr)_35mm] items-center gap-2 border-b-2 border-slate-500 pb-2">
+        <div className="grid grid-cols-[52px_minmax(0,1fr)_52px] items-center gap-1 border-b-2 border-slate-500 pb-2 sm:grid-cols-[35mm_minmax(0,1fr)_35mm] sm:gap-2 print:grid-cols-[35mm_minmax(0,1fr)_35mm] print:gap-2">
           <div className="self-start text-left">
             {customerPhoto && (
-              <img src={customerPhoto} alt="Customer" className="h-[45mm] w-[35mm] rounded-lg border border-slate-500 object-cover" />
+              <img src={customerPhoto} alt="Customer" className="h-[68px] w-[52px] rounded-lg border border-slate-500 object-cover sm:h-[45mm] sm:w-[35mm] print:h-[45mm] print:w-[35mm]" />
             )}
           </div>
           <div className="text-center space-y-0.5">
@@ -437,7 +437,7 @@ const InvoiceDetails = () => {
           <div className="invoice-header-number">
             Invoice #: <strong>{saleObj.saleId || '—'}</strong>
           </div>
-          <h1 className="text-xl font-black uppercase tracking-[0.12em] text-slate-900 leading-tight">
+          <h1 className="break-words text-sm font-black uppercase tracking-[0.04em] text-slate-900 leading-tight sm:text-xl sm:tracking-[0.12em] print:text-xl print:tracking-[0.12em]">
             {settings?.shopName || 'Electronics Shop'}
           </h1>
           {settings?.brandTagline && (
@@ -464,7 +464,7 @@ const InvoiceDetails = () => {
           </div>
           <div className="self-start text-right">
             {customerFingerprint && (
-              <img src={customerFingerprint} alt="Fingerprint" className="ml-auto h-[45mm] w-[35mm] rounded-lg border border-slate-500 bg-white object-contain p-1" />
+              <img src={customerFingerprint} alt="Fingerprint" className="ml-auto h-[68px] w-[52px] rounded-lg border border-slate-500 bg-white object-contain p-1 sm:h-[45mm] sm:w-[35mm] print:h-[45mm] print:w-[35mm]" />
             )}
           </div>
         </div>
@@ -530,8 +530,8 @@ const InvoiceDetails = () => {
         </div>
 
         {/* ITEMIZED SHOPPING RECEIPT LINES */}
-        <div className="invoice-items-section border-b border-slate-400 pb-2">
-          <div className={`invoice-item-grid ${isInstallmentInvoice ? 'invoice-item-grid-installment grid-cols-[minmax(0,1fr)_20px_68px]' : 'invoice-item-grid-cash grid-cols-[minmax(0,1fr)_58px_20px_68px]'} grid gap-1 border-b border-slate-400 pb-1 text-[9px] font-black uppercase tracking-wide`}>
+        <div className="invoice-items-section overflow-x-auto border-b border-slate-400 pb-2 print:overflow-visible">
+          <div className={`invoice-item-grid ${isInstallmentInvoice ? 'invoice-item-grid-installment grid-cols-[minmax(0,1fr)_20px_68px]' : 'invoice-item-grid-cash grid-cols-[minmax(0,1fr)_58px_20px_68px]'} grid min-w-[520px] gap-1 border-b border-slate-400 pb-1 text-[9px] font-black uppercase tracking-wide print:min-w-0`}>
             <div className="grid min-w-0 text-[8px]" style={{ gridTemplateColumns: invoiceProductDetailColumns }}>
               {invoiceProductDetailFields.map((field) => (
                 <span key={field.key} className="min-w-0 border-r border-slate-400 px-1 last:border-r-0">
@@ -543,7 +543,7 @@ const InvoiceDetails = () => {
             <span className="border-l border-slate-400 pl-1 text-right">Qty</span>
             <span className="border-l border-slate-400 pl-1 text-right">Deal</span>
           </div>
-          <div className="divide-y divide-slate-300">
+          <div className="min-w-[520px] divide-y divide-slate-300 print:min-w-0">
             {invoiceItems.map((item, index) => {
               const itemProduct = getInvoiceItemProduct(item);
               const itemQty = Number(item.quantity || 0);

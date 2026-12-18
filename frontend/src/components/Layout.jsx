@@ -14,6 +14,8 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import ConfirmModal from './ConfirmModal';
 import ShopNoticeBanner from './ShopNoticeBanner';
+import api from '../utils/api';
+import { groupDueInvoices } from '../utils/dueToday';
 
 import {
   Menu,
@@ -180,6 +182,7 @@ const SidebarMenuItem = ({
   isAnyMenuOpen,
   onToggle,
   onNavigate,
+  dueTodayCount,
 }) => {
   const location = useLocation();
 
@@ -319,6 +322,10 @@ const SidebarMenuItem = ({
               >
                 {item.name}
               </span>
+            )}
+
+            {item.path === '/due-dates' && dueTodayCount > 0 && (
+              <span className="relative z-10 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-black text-white" aria-label={`${dueTodayCount} invoices due today`}>{dueTodayCount}</span>
             )}
 
             {isActive &&
@@ -1126,6 +1133,26 @@ export const Layout = ({ children }) => {
   const [desktopDropdownLeft, setDesktopDropdownLeft] =
     useState(16);
 
+  const [dueTodayCount, setDueTodayCount] = useState(0);
+  useEffect(() => {
+    let active = true;
+    let latestRequest = 0;
+    const refreshDueToday = async () => {
+      const request = ++latestRequest;
+      try {
+        const response = await api.get('/api/installments/due', { silentErrorToast: true });
+        if (active && request === latestRequest && response.data?.success) {
+          setDueTodayCount(groupDueInvoices(response.data.data?.dueToday || []).length);
+        }
+      } catch { /* Keep the last known count if the background refresh fails. */ }
+    };
+    refreshDueToday();
+    const timer = window.setInterval(refreshDueToday, 60000);
+    window.addEventListener('shop-activity-notifications', refreshDueToday);
+    window.addEventListener('focus', refreshDueToday);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('shop-activity-notifications', refreshDueToday); window.removeEventListener('focus', refreshDueToday); };
+  }, []);
+
   useEffect(() => {
     const handleActivityNotifications = (event) => {
       setActivityNotifications(
@@ -1513,6 +1540,7 @@ export const Layout = ({ children }) => {
             <SidebarMenuItem
               key={item.name}
               item={item}
+              dueTodayCount={dueTodayCount}
               sidebarCollapsed={
                 sidebarCollapsed
               }
@@ -2051,7 +2079,7 @@ export const Layout = ({ children }) => {
               RIGHT SIDE
           ================================================= */}
 
-          <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-5">
 
             {/* ACTIVITY NOTIFICATIONS */}
             <div className="relative">
@@ -2152,7 +2180,7 @@ export const Layout = ({ children }) => {
                 border
                 border-slate-200
                 bg-white
-                px-3
+                px-2
                 py-2.5
                 shadow-sm
                 transition-all
@@ -2230,7 +2258,7 @@ export const Layout = ({ children }) => {
   className="relative hidden shrink-0 items-center border-b border-slate-200/80 bg-white/90 shadow-lg lg:flex"
 >
   <nav aria-label="Main navigation" className="h-[50px] min-w-0 flex-1 overflow-x-auto">
-    <div className="flex w-max min-w-full items-center justify-start gap-5.5 px-4 py-1 2xl:justify-center">
+    <div className="flex w-max min-w-full items-center justify-start gap-1 px-2 py-1 lg:justify-between xl:gap-6 xl:justify-center 2xl:justify-center 2xl:gap-10">
       {desktopNavItems.map((item) => {
         const Icon = item.icon;
         const isOpen = desktopOpenMenu === item.name;
@@ -2336,10 +2364,10 @@ export const Layout = ({ children }) => {
               }`
             }
           >
-            <Icon
-              className="h-4 w-4"
-              strokeWidth={isActive ? 2.5 : 2}
-            />
+            <span className="relative inline-flex shrink-0">
+              <Icon className="h-4 w-4" strokeWidth={isActive ? 2.5 : 2} />
+              {item.path === '/due-dates' && dueTodayCount > 0 && <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-0.5 text-[9px] font-black leading-none text-white" aria-label={`${dueTodayCount} invoices due today`}>{dueTodayCount > 99 ? '99+' : dueTodayCount}</span>}
+            </span>
 
             {item.name.trim()}
           </NavLink>
@@ -2552,7 +2580,7 @@ export const Layout = ({ children }) => {
         ================================================= */}
 
         <main
-          className="
+          className={`
             relative
             min-w-0
             w-full
@@ -2560,14 +2588,11 @@ export const Layout = ({ children }) => {
             flex
             flex-1
             flex-col
-            overflow-y-auto
             overscroll-contain
-            px-3
-            pt-3
-            pb-[calc(5.5rem+env(safe-area-inset-bottom))]
-            sm:p-5
-            lg:p-7
-          "
+            ${location.pathname === '/assistant'
+              ? 'overflow-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0'
+              : 'overflow-y-auto px-3 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-5 sm:pt-5 lg:p-7'}
+          `}
         >
           <ShopNoticeBanner />
           {children}

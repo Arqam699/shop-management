@@ -393,8 +393,8 @@ const YearlyAuditDetail = () => {
 
         {/* PURCHASE TABLE */}
         <div className="border border-slate-200/80 rounded-2xl overflow-hidden shadow-sm">
-          <div className="max-h-[320px] overflow-y-auto custom-scrollbar">
-            <table className="w-full text-left text-xs text-slate-600 font-medium">
+          <div className="max-h-[320px] overflow-auto custom-scrollbar">
+            <table className="w-full min-w-[720px] text-left text-xs text-slate-600 font-medium">
               <thead className="bg-slate-50 border-b border-slate-200 text-[9px] font-black uppercase tracking-wider text-slate-400 sticky top-0 z-10">
                 <tr>
                   <th className="px-5 py-3.5">Product Name</th>
@@ -620,8 +620,8 @@ const YearlyAuditDetail = () => {
 
         {/* SALES TABLE */}
         <div className="border border-slate-200/80 rounded-2xl overflow-hidden shadow-sm">
-          <div className="max-h-[320px] overflow-y-auto custom-scrollbar">
-            <table className="w-full text-left text-xs text-slate-600 font-medium">
+          <div className="max-h-[320px] overflow-auto custom-scrollbar">
+            <table className="w-full min-w-[720px] text-left text-xs text-slate-600 font-medium">
               <thead className="bg-slate-50 border-b border-slate-200 text-[9px] font-black uppercase tracking-wider text-slate-400 sticky top-0 z-10">
                 <tr>
                   <th className="px-5 py-3.5">Product Name</th>

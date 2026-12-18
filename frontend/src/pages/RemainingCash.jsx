@@ -105,7 +105,7 @@ const RemainingCash = () => {
 
   return (
     <>
-    <div className="mx-auto max-w-7xl space-y-5 pb-8">
+    <div className="w-full space-y-5 pb-8">
       <header className="flex flex-col gap-4 rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-5 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-7">
         <div>
           <p className="text-[10px] font-black uppercase tracking-[0.18em] text-indigo-300">Cash collections</p>
@@ -131,10 +131,10 @@ const RemainingCash = () => {
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="font-black text-slate-900">Outstanding Invoices</h2>
-          <div className="flex gap-2">
-            <label className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
+          <div className="flex min-w-0 flex-col gap-2 min-[420px]:flex-row">
+            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
               <Search size={15} className="shrink-0 text-slate-400" />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Invoice, customer, phone, product" className="h-10 min-w-0 bg-transparent text-xs font-semibold outline-none" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Invoice, customer, phone, product" className="h-10 min-w-0 w-full bg-transparent text-xs font-semibold outline-none" />
             </label>
             <button type="button" onClick={fetchOutstanding} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-black text-slate-600 hover:bg-slate-50"><RefreshCw size={14} /> Refresh</button>
           </div>

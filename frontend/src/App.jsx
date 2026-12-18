@@ -7,7 +7,7 @@ import {
   useLocation
 } from 'react-router-dom';
 
-import { Toaster } from 'react-hot-toast';
+import toast, { Toaster } from 'react-hot-toast';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SettingsProvider } from './context/SettingsContext';
@@ -233,10 +233,25 @@ function AnalyticsPageTracker() {
   return null;
 }
 
+function FormErrorToasts() {
+  useEffect(() => {
+    const showValidationError = (event) => {
+      if (event.target?.validationMessage) {
+        toast.error(event.target.validationMessage, { id: 'form-validation-error' });
+      }
+    };
+    document.addEventListener('invalid', showValidationError, true);
+    return () => document.removeEventListener('invalid', showValidationError, true);
+  }, []);
+  return null;
+}
+
 function App() {
   return (
     <AuthProvider>
       <SettingsProvider>
+
+        <FormErrorToasts />
 
         <Toaster
           position="top-right"

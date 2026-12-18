@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 import api from '../utils/api';
+import { groupDueInvoices } from '../utils/dueToday';
 
 import {
   AlertCircle,
@@ -30,11 +31,8 @@ import {
   AlertTriangle,
   CalendarRange,
   X,
-  TrendingUp,
   Target,
   ShieldAlert,
-  Send,
-  Users,
   Wallet,
   CircleCheck,
   Clock,
@@ -788,67 +786,6 @@ const DueDates = () => {
   };
 
   // ======================================================
-  // BULK WHATSAPP
-  // ======================================================
-
-  const handleBulkWhatsApp =
-    () => {
-
-      const customers =
-        recoveryData.priorityItems
-          .filter(
-            (item) => {
-
-              const customer =
-                item.installmentPlan
-                  ?.customer;
-
-              return Boolean(
-                formatWhatsAppNumber(
-                  customer?.mobileNumber
-                )
-              );
-            }
-          )
-          .slice(0, 10);
-
-      if (
-        !customers.length
-      ) {
-        toast.error(
-          'No customers with valid WhatsApp numbers found.'
-        );
-
-        return;
-      }
-
-      customers.forEach(
-        (
-          item,
-          index
-        ) => {
-
-          setTimeout(
-            () => {
-
-              handleWhatsAppReminder(
-                item,
-                item.dueType ||
-                  'dueToday'
-              );
-
-            },
-            index * 700
-          );
-        }
-      );
-
-      toast.success(
-        `${customers.length} WhatsApp reminders prepared.`
-      );
-    };
-
-  // ======================================================
   // SEARCH
   // ======================================================
 
@@ -914,50 +851,28 @@ const DueDates = () => {
   // FILTERED DATA
   // ======================================================
 
-  const filteredOverdue =
-    useMemo(
-      () =>
-        (
-          dueData.overdue ||
-          []
-        ).filter(
-          searchFilter
-        ),
-      [
-        dueData.overdue,
-        searchTerm
-      ]
-    );
+  const overdueGroups = useMemo(() => {
+    const groups = new Map();
+    for (const item of dueData.overdue || []) {
+      const plan = item.installmentPlan || {};
+      const sale = plan.sale || {};
+      const key = String(sale._id || plan._id || item._id);
+      if (!groups.has(key)) groups.set(key, { key, plan, sale, items: [] });
+      groups.get(key).items.push(item);
+    }
+    return Array.from(groups.values())
+      .filter((group) => group.items.some(searchFilter))
+      .map((group) => ({
+        ...group,
+        items: [...group.items].sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate)),
+        total: group.items.reduce((sum, item) => sum + Number(item.remainingAmount ?? item.amount ?? 0), 0),
+      }));
+  }, [dueData.overdue, searchTerm]);
 
-  const filteredDueToday =
-    useMemo(
-      () =>
-        (
-          dueData.dueToday ||
-          []
-        ).filter(
-          searchFilter
-        ),
-      [
-        dueData.dueToday,
-        searchTerm
-      ]
-    );
-
-  const filteredUpcoming =
-    useMemo(
-      () =>
-        (
-          dueData.upcoming ||
-          []
-        ).filter(
-          searchFilter
-        ),
-      [
-        dueData.upcoming,
-        searchTerm
-      ]
-    );
+  const todayGroups = useMemo(() => groupDueInvoices(dueData.dueToday || [])
+    .filter((group) => group.items.some(searchFilter))
+    .map((group) => ({ ...group, total: group.items.reduce((sum, item) => sum + Number(item.remainingAmount ?? item.amount ?? 0), 0) })),
+  [dueData.dueToday, searchTerm]);
 
   // ======================================================
   // TOGGLE DETAILS
@@ -1115,6 +1030,12 @@ const DueDates = () => {
                     <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-black text-slate-600">
                       ID:{' '}
                       {customer.customerId}
+                    </span>
+                  )}
+
+                  {isOverdue && (
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-100 text-[10px] font-black text-indigo-700">
+                      Invoice: {sale.saleId || '—'}
                     </span>
                   )}
 
@@ -1862,7 +1783,7 @@ const DueDates = () => {
           RECOVERY SUMMARY
       ====================================================== */}
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
 
         {/* OVERDUE RECOVERY */}
 
@@ -1965,40 +1886,6 @@ const DueDates = () => {
           </div>
         </div>
 
-        {/* UPCOMING */}
-
-        <div className="group relative overflow-hidden premium-card border-blue-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all">
-
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-600" />
-
-          <div className="flex items-start justify-between gap-4">
-
-            <div>
-
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">
-                Upcoming Recovery
-              </p>
-
-              <p className="mt-2 text-xl sm:text-2xl font-black text-blue-600">
-                {formatCurrency(
-                  dueData.upcomingAmount
-                )}
-              </p>
-
-              <p className="mt-1 text-xs font-semibold text-slate-400">
-                {dueData.totalUpcoming}{' '}
-                future installments
-              </p>
-
-            </div>
-
-            <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
-              <CalendarRange className="w-6 h-6" />
-            </div>
-
-          </div>
-        </div>
-
       </section>
 
       {/* =====================================================
@@ -2086,240 +1973,6 @@ const DueDates = () => {
       </section>
 
       {/* =====================================================
-          RECOMMENDED RECOVERY
-          ONLY 5 VISIBLE + SCROLL
-      ====================================================== */}
-
-      {recoveryData.priorityItems.length > 0 && (
-
-        <section className="premium-card overflow-hidden">
-
-          <div className="p-5 sm:p-6 border-b border-slate-100">
-
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-
-              <div className="flex items-center gap-3">
-
-                <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/20">
-                  <TrendingUp className="w-5 h-5" />
-                </div>
-
-                <div>
-
-                  <h2 className="text-base sm:text-lg font-black text-slate-900">
-                    Recommended Recovery
-                  </h2>
-
-                  <p className="text-xs text-slate-400">
-                    Highest priority customers requiring attention.
-                  </p>
-
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-700 text-[10px] font-black">
-
-                  <Users className="w-3 h-3" />
-
-                  {recoveryData.priorityItems.length}{' '}
-                  Customers
-
-                </span>
-
-                <button
-                  type="button"
-                  onClick={
-                    handleBulkWhatsApp
-                  }
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md transition-all hover:scale-[1.02] active:scale-95"
-                >
-
-                  <Send className="w-3.5 h-3.5" />
-
-                  Send Reminders
-
-                </button>
-
-              </div>
-
-            </div>
-          </div>
-
-          <div
-            className="
-              max-h-[520px]
-              overflow-y-auto
-              p-3 sm:p-4
-              space-y-3
-              scrollbar-thin
-              scrollbar-thumb-slate-300
-              scrollbar-track-transparent
-            "
-          >
-
-            {recoveryData.priorityItems.map(
-              (
-                item,
-                index
-              ) => {
-
-                const customer =
-                  item.installmentPlan
-                    ?.customer ||
-                  {};
-
-                const amount =
-                  Number(
-                    item.remainingAmount ||
-                      item.amount ||
-                      0
-                  );
-
-                const priority =
-                  item.recoveryPriority;
-
-                const PriorityIcon =
-                  priority.Icon;
-
-                return (
-                  <div
-                    key={`priority-${item._id}-${index}`}
-                    className="bg-slate-50/70 hover:bg-slate-100/80 border border-slate-200/80 rounded-2xl p-4 transition-all"
-                  >
-
-                    <div className="flex flex-col lg:flex-row lg:items-center gap-4">
-
-                      <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 text-slate-700 flex items-center justify-center text-xs font-black shrink-0 shadow-sm">
-                        #{index + 1}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-
-                        <div className="flex flex-wrap items-center gap-2">
-
-                          <p className="font-black text-sm text-slate-900 truncate">
-                            {customer.fullName ||
-                              'Unknown Customer'}
-                          </p>
-
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[9px] font-black ${priority.badge}`}
-                          >
-
-                            <PriorityIcon
-                              className={`w-3 h-3 ${priority.iconClass}`}
-                            />
-
-                            {priority.label}
-
-                          </span>
-
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-[10px] font-semibold text-slate-400">
-
-                          <span>
-                            {customer.mobileNumber ||
-                              'No phone'}
-                          </span>
-
-                          {item.daysOverdue > 0 && (
-
-                            <span
-                              className={
-                                priority.key ===
-                                'urgent'
-                                  ? 'text-rose-600 font-black'
-                                  : priority.key ===
-                                    'high'
-                                  ? 'text-orange-600 font-black'
-                                  : 'text-amber-600 font-black'
-                              }
-                            >
-                              {item.daysOverdue}{' '}
-                              days overdue
-                            </span>
-
-                          )}
-
-                          {item.dueType ===
-                            'dueToday' && (
-
-                            <span className="text-emerald-600 font-black">
-                              Payable Today
-                            </span>
-
-                          )}
-
-                          <span>
-                            Installment #
-                            {item.installmentNumber ||
-                              '-'}
-                          </span>
-
-                        </div>
-                      </div>
-
-                      <div className="lg:text-right min-w-[140px]">
-
-                        <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">
-                          Recovery Amount
-                        </p>
-
-                        <p className="text-base font-black text-slate-900 mt-0.5">
-                          {formatCurrency(
-                            amount
-                          )}
-                        </p>
-
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleWhatsAppReminder(
-                            item,
-                            item.dueType ||
-                              'dueToday'
-                          )
-                        }
-                        className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-black transition-all active:scale-95"
-                      >
-
-                        <MessageCircle className="w-3.5 h-3.5" />
-
-                        Remind
-
-                      </button>
-
-                    </div>
-                  </div>
-                );
-              }
-            )}
-
-          </div>
-
-          {recoveryData.priorityItems.length > 5 && (
-
-            <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 text-center">
-
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                Showing 5 of{' '}
-                {recoveryData.priorityItems.length}{' '}
-                · Scroll to view more
-              </p>
-
-            </div>
-
-          )}
-
-        </section>
-      )}
-
-      {/* =====================================================
           OVERDUE
           ONLY 5 VISIBLE + SCROLL
       ====================================================== */}
@@ -2349,13 +2002,13 @@ const DueDates = () => {
           </div>
 
           <span className="px-3 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-black self-start sm:self-auto border border-rose-200">
-            {filteredOverdue.length}{' '}
-            Records Found
+            {overdueGroups.length}{' '}
+            Invoices Found
           </span>
 
         </div>
 
-        {filteredOverdue.length === 0 ? (
+        {overdueGroups.length === 0 ? (
 
           <div className="bg-white border border-slate-200/80 rounded-3xl p-10 text-center shadow-sm">
 
@@ -2388,23 +2041,31 @@ const DueDates = () => {
             "
           >
 
-            {filteredOverdue.map(
-              (item) => (
-
-                <InstallmentCard
-                  key={`${item._id}-overdue`}
-                  item={item}
-                  type="overdue"
-                />
-
-              )
-            )}
+            {overdueGroups.map((group) => (
+              <details key={group.key} className="group rounded-3xl border border-rose-200 bg-white shadow-sm">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-4 p-5 sm:p-6 [&::-webkit-details-marker]:hidden">
+                  <div className="min-w-0">
+                    <p className="font-black text-slate-900">{group.plan.customer?.fullName || 'Unknown Customer'}</p>
+                    <p className="mt-1 text-xs font-bold text-indigo-700">Invoice: {group.sale.saleId || '—'}</p>
+                    <p className="mt-1 text-xs font-semibold text-slate-500">Oldest due: {formatDate(group.items[0]?.dueDate)}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <span className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-black text-rose-700">{group.items.length} overdue {group.items.length === 1 ? 'month' : 'months'}</span>
+                    <div><p className="text-[10px] font-bold uppercase text-slate-400">Total overdue</p><p className="text-lg font-black text-rose-600">{formatCurrency(group.total)}</p></div>
+                    <span className="inline-flex items-center gap-1 text-xs font-black text-indigo-700">View months <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" /></span>
+                  </div>
+                </summary>
+                <div className="space-y-3 border-t border-slate-100 bg-slate-50/50 p-3 sm:p-4">
+                  {group.items.map((item) => <InstallmentCard key={`${item._id}-overdue`} item={item} type="overdue" />)}
+                </div>
+              </details>
+            ))}
 
           </div>
 
         )}
 
-        {filteredOverdue.length > 5 && (
+        {overdueGroups.length > 5 && (
 
           <div className="text-center">
 
@@ -2422,210 +2083,29 @@ const DueDates = () => {
 
       </section>
 
-      {/* =====================================================
-          DUE TODAY
-          ONLY 5 VISIBLE + SCROLL
-      ====================================================== */}
-
       <section className="space-y-4">
-
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-
-            <div className="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
-              <CircleCheck className="w-4 h-4" />
-            </div>
-
-            <div>
-
-              <h2 className="text-base sm:text-lg font-black text-slate-900">
-                Installments Due Today
-              </h2>
-
-              <p className="text-xs text-slate-400">
-                Payments scheduled for collection today.
-              </p>
-
-            </div>
-
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-white"><CalendarDays className="h-4 w-4" /></div>
+            <div><h2 className="text-base font-black text-slate-900 sm:text-lg">Due Today</h2><p className="text-xs text-slate-400">Installments due today.</p></div>
           </div>
-
-          <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-black self-start sm:self-auto border border-emerald-200">
-            {filteredDueToday.length}{' '}
-            Records Found
-          </span>
-
+          <span className="rounded-full border border-emerald-200 bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-700">{todayGroups.length} Invoices Found</span>
         </div>
-
-        {filteredDueToday.length === 0 ? (
-
-          <div className="bg-white border border-slate-200/80 rounded-3xl p-10 text-center shadow-sm">
-
-            <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center mx-auto mb-3">
-              <CalendarDays className="w-7 h-7" />
-            </div>
-
-            <h3 className="font-black text-slate-800 text-base">
-              No Installments Due Today
-            </h3>
-
-            <p className="text-xs text-slate-400 mt-1">
-              There are no unpaid customer installments scheduled for today.
-            </p>
-
-          </div>
-
+        {todayGroups.length === 0 ? (
+          <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm font-semibold text-slate-500">No installments due today.</div>
         ) : (
-
-          <div
-            className="
-              max-h-[760px]
-              overflow-y-auto
-              overflow-x-hidden
-              pr-1
-              space-y-4
-              scrollbar-thin
-              scrollbar-thumb-slate-300
-              scrollbar-track-transparent
-            "
-          >
-
-            {filteredDueToday.map(
-              (item) => (
-
-                <InstallmentCard
-                  key={`${item._id}-today`}
-                  item={item}
-                  type="dueToday"
-                />
-
-              )
-            )}
-
+          <div className="max-h-[760px] space-y-4 overflow-y-auto pr-1">
+            {todayGroups.map((group) => (
+              <details key={group.key} className="group rounded-3xl border border-emerald-200 bg-white shadow-sm">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-4 p-5 sm:p-6 [&::-webkit-details-marker]:hidden">
+                  <div><p className="font-black text-slate-900">{group.plan.customer?.fullName || 'Unknown Customer'}</p><p className="mt-1 text-xs font-bold text-indigo-700">Invoice: {group.sale.saleId || '—'}</p></div>
+                  <div className="flex flex-wrap items-center gap-4"><span className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-700">{group.items.length} {group.items.length === 1 ? 'installment' : 'installments'}</span><div><p className="text-[10px] font-bold uppercase text-slate-400">Due today</p><p className="text-lg font-black text-emerald-700">{formatCurrency(group.total)}</p></div><span className="inline-flex items-center gap-1 text-xs font-black text-indigo-700">View months <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" /></span></div>
+                </summary>
+                <div className="space-y-3 border-t border-slate-100 bg-slate-50/50 p-3 sm:p-4">{group.items.map((item) => <InstallmentCard key={`${item._id}-dueToday`} item={item} type="dueToday" />)}</div>
+              </details>
+            ))}
           </div>
-
         )}
-
-        {filteredDueToday.length > 5 && (
-
-          <div className="text-center">
-
-            <p className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-100 text-[10px] font-black uppercase tracking-wider text-emerald-600">
-
-              <Clock className="w-3 h-3" />
-
-              Showing 5+ with internal scroll
-
-            </p>
-
-          </div>
-
-        )}
-
-      </section>
-
-      {/* =====================================================
-          UPCOMING
-          ONLY 5 VISIBLE + SCROLL
-      ====================================================== */}
-
-      <section className="space-y-4">
-
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-
-          <div className="flex items-center gap-3">
-
-            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-600/20">
-              <CalendarRange className="w-4 h-4" />
-            </div>
-
-            <div>
-
-              <h2 className="text-base sm:text-lg font-black text-slate-900">
-                Upcoming Installments
-              </h2>
-
-              <p className="text-xs text-slate-400">
-                Customer payments scheduled after today.
-              </p>
-
-            </div>
-
-          </div>
-
-          <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-black self-start sm:self-auto border border-blue-200">
-            {filteredUpcoming.length}{' '}
-            Records Found
-          </span>
-
-        </div>
-
-        {filteredUpcoming.length === 0 ? (
-
-          <div className="bg-white border border-slate-200/80 rounded-3xl p-10 text-center shadow-sm">
-
-            <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center mx-auto mb-3">
-              <CheckCircle2 className="w-7 h-7" />
-            </div>
-
-            <h3 className="font-black text-slate-800 text-base">
-              No Upcoming Installments
-            </h3>
-
-            <p className="text-xs text-slate-400 mt-1">
-              There are no unpaid customer installments scheduled after today.
-            </p>
-
-          </div>
-
-        ) : (
-
-          <div
-            className="
-              max-h-[760px]
-              overflow-y-auto
-              overflow-x-hidden
-              pr-1
-              space-y-4
-              scrollbar-thin
-              scrollbar-thumb-slate-300
-              scrollbar-track-transparent
-            "
-          >
-
-            {filteredUpcoming.map(
-              (item) => (
-
-                <InstallmentCard
-                  key={`${item._id}-upcoming`}
-                  item={item}
-                  type="upcoming"
-                />
-
-              )
-            )}
-
-          </div>
-
-        )}
-
-        {filteredUpcoming.length > 5 && (
-
-          <div className="text-center">
-
-            <p className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-50 border border-blue-100 text-[10px] font-black uppercase tracking-wider text-blue-600">
-
-              <Clock className="w-3 h-3" />
-
-              Showing 5+ with internal scroll
-
-            </p>
-
-          </div>
-
-        )}
-
       </section>
 
     </div>

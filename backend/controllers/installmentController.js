@@ -516,11 +516,12 @@ const getDueInstallments = async (
     // TODAY
     // ========================================================
 
-    const today = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate()
-    );
+    const pakistanDay = (value) => {
+      const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' })
+        .formatToParts(value).reduce((result, part) => { result[part.type] = part.value; return result; }, {});
+      return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)));
+    };
+    const today = pakistanDay(now);
 
     // ========================================================
     // UPCOMING WINDOW
@@ -530,8 +531,8 @@ const getDueInstallments = async (
       today
     );
 
-    upcomingEnd.setDate(
-      upcomingEnd.getDate() + 7
+    upcomingEnd.setUTCDate(
+      upcomingEnd.getUTCDate() + 7
     );
 
     // ========================================================
@@ -553,12 +554,8 @@ const getDueInstallments = async (
       const due =
         new Date(item.dueDate);
 
-      const dueDay =
-        new Date(
-          due.getFullYear(),
-          due.getMonth(),
-          due.getDate()
-        );
+      if (Number.isNaN(due.getTime())) continue;
+      const dueDay = pakistanDay(due);
 
       const diffMs =
         dueDay.getTime() -

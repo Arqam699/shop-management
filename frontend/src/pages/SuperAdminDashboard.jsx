@@ -50,6 +50,9 @@ const SuperAdminDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null);
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (error) toast.error(error, { id: 'api-error' });
+  }, [error]);
 
   // =====================================================
   // CREATE SHOP MODAL
