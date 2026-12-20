@@ -2255,10 +2255,10 @@ export const Layout = ({ children }) => {
     setDesktopOpenMenu(null);
     setDesktopMoreOpen(false);
   }}
-  className="relative hidden shrink-0 items-center border-b border-slate-200/80 bg-white/90 shadow-lg lg:flex"
+  className="relative hidden shrink-0 items-center border-b border-slate-300/80 bg-slate-100 shadow-lg lg:flex"
 >
   <nav aria-label="Main navigation" className="h-[50px] min-w-0 flex-1 overflow-x-auto">
-    <div className="flex w-max min-w-full items-center justify-start gap-1 px-2 py-1 lg:justify-between xl:gap-6 xl:justify-center 2xl:justify-center 2xl:gap-10">
+    <div className="flex w-max min-w-full items-center justify-start  px-2 py-1 lg:justify-between xl:gap-4.5 xl:justify-between 2xl:justify-between 2xl:gap-10">
       {desktopNavItems.map((item) => {
         const Icon = item.icon;
         const isOpen = desktopOpenMenu === item.name;
@@ -2322,15 +2322,15 @@ export const Layout = ({ children }) => {
                   current === item.name ? null : item.name
                 );
               }}
-              className={`flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2 text-[10px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+              className={`flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2 text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
                 isActive
                   ? 'bg-indigo-50 text-indigo-700'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-indigo-700'
+                  : 'text-slate-900 hover:bg-slate-200 hover:text-black'
               }`}
             >
               <Icon
-                className="h-4 w-4"
-                strokeWidth={isActive ? 2.5 : 2}
+                className="h-4 w-4 shrink-0 text-black"
+                strokeWidth={2.5}
               />
 
               {item.name.trim()}
@@ -2357,15 +2357,15 @@ export const Layout = ({ children }) => {
               handleNavigation(false);
             }}
             className={() =>
-              `flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2 text-[10px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+              `flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2 text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
                 isActive
                   ? 'bg-indigo-50 text-indigo-700'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-indigo-700'
+                  : 'text-slate-900 hover:bg-slate-200 hover:text-black'
               }`
             }
           >
             <span className="relative inline-flex shrink-0">
-              <Icon className="h-4 w-4" strokeWidth={isActive ? 2.5 : 2} />
+              <Icon className="h-4 w-4 text-black" strokeWidth={2.5} />
               {item.path === '/due-dates' && dueTodayCount > 0 && <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-0.5 text-[9px] font-black leading-none text-white" aria-label={`${dueTodayCount} invoices due today`}>{dueTodayCount > 99 ? '99+' : dueTodayCount}</span>}
             </span>
 
@@ -2387,13 +2387,13 @@ export const Layout = ({ children }) => {
             setDesktopOpenMenu(null);
             setDesktopMoreOpen(true);
           }}
-          className={`flex min-h-10 items-center gap-1 whitespace-nowrap rounded-xl px-2 text-[10px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+          className={`flex min-h-10 items-center gap-1 whitespace-nowrap rounded-xl px-2 text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
             desktopMoreOpen
               ? 'bg-indigo-50 text-indigo-700'
-              : 'text-slate-600 hover:bg-slate-50 hover:text-indigo-700'
+              : 'text-slate-900 hover:bg-slate-200 hover:text-black'
           }`}
         >
-          <MoreHorizontal className="h-4 w-4" />
+          <MoreHorizontal className="h-4 w-4 text-black" strokeWidth={2.5} />
           More
           <ChevronDown className={`h-3.5 w-3.5 transition-transform ${desktopMoreOpen ? 'rotate-180' : ''}`} />
         </button>
@@ -2430,10 +2430,10 @@ export const Layout = ({ children }) => {
             className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-xs font-bold transition ${
               isActive
                 ? 'bg-indigo-50 text-indigo-700'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-indigo-700'
+                : 'text-slate-900 hover:bg-slate-200 hover:text-black'
             }`}
           >
-            <ItemIcon className="h-4 w-4 shrink-0" />
+            <ItemIcon className="h-4 w-4 shrink-0 text-black" strokeWidth={2.5} />
             <span className="truncate">{item.name}</span>
             {isActive && <ChevronRight className="ml-auto h-4 w-4 shrink-0" />}
           </NavLink>
@@ -2475,10 +2475,10 @@ export const Layout = ({ children }) => {
                 className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-xs font-bold transition ${
                   isChildActive
                     ? 'bg-indigo-50 text-indigo-700'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-indigo-700'
+                    : 'text-slate-900 hover:bg-slate-200 hover:text-black'
                 }`}
               >
-                <ChildIcon className="h-4 w-4 shrink-0" />
+                <ChildIcon className="h-4 w-4 shrink-0 text-black" strokeWidth={2.5} />
 
                 <span className="truncate">{child.name}</span>
 
