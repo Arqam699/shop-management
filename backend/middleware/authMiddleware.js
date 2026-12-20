@@ -73,10 +73,12 @@ const authenticate = (allowPasswordSetup = false) => async (req, res, next) => {
     ] = await Promise.all([
       Admin.findById(
         decoded.userId
-      ).select('-password'),
+      ).select('_id email shopId sessionVersion'),
 
       decoded.shopId
-        ? Shop.findById(decoded.shopId)
+        ? Shop.findById(decoded.shopId).select(
+            '_id authorizedDevices subscriptionStatus subscriptionExpiresAt suspensionReason authVersion mustChangePassword isDemoAccount subscriptionPlan monthlyCharge'
+          )
         : Promise.resolve(null),
     ]);
 

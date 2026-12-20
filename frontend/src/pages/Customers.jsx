@@ -54,6 +54,7 @@ const Customers = () => {
 
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [scoreStatus, setScoreStatus] = useState('loading');
   const [defaulterUpdatingId, setDefaulterUpdatingId] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [defaultersOnly, setDefaultersOnly] = useState(false);
@@ -132,26 +133,55 @@ const Customers = () => {
   // =====================================================
   // FETCH CUSTOMERS
   // =====================================================
-  const fetchCustomers = async () => {
-    try {
-      setLoading(true);
-      const response = await api.get('/customers?includeScores=true');
-
-      if (response.data?.success && Array.isArray(response.data.data)) {
-        setCustomers(response.data.data);
-      } else {
-        setCustomers([]);
-      }
-    } catch (error) {
-      console.error('Error loading customer index:', error);
-      setCustomers([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchCustomers();
+    const controller = new AbortController();
+    const loadCustomers = async () => {
+      try {
+        const response = await api.get('/customers', { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const list = response.data?.success && Array.isArray(response.data.data)
+          ? response.data.data : [];
+        setCustomers(list);
+        setLoading(false);
+
+        if (!list.length) {
+          setScoreStatus('ready');
+          return;
+        }
+        try {
+          const scored = await api.get('/customers?includeScores=true', {
+            signal: controller.signal,
+            silentErrorToast: true,
+          });
+          if (controller.signal.aborted) return;
+          if (!scored.data?.success || !Array.isArray(scored.data.data)) {
+            setScoreStatus('unavailable');
+            return;
+          }
+          const scores = new Map(scored.data.data.map((customer) => [String(customer._id), customer.paymentScore]));
+          setCustomers((current) => current.map((customer) => (
+            scores.has(String(customer._id))
+              ? { ...customer, paymentScore: scores.get(String(customer._id)) }
+              : customer
+          )));
+          setScoreStatus('ready');
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            console.error('Error loading customer scores:', error);
+            setScoreStatus('unavailable');
+          }
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error('Error loading customer index:', error);
+          setCustomers([]);
+          setLoading(false);
+          setScoreStatus('unavailable');
+        }
+      }
+    };
+    loadCustomers();
+    return () => controller.abort();
   }, []);
 
   // Reset to first page whenever filters change
@@ -1221,7 +1251,7 @@ const Customers = () => {
               <span className="text-[9px] uppercase tracking-widest font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">
                 Selected Profile
               </span>
-              <PaymentScoreBadge paymentScore={selectedCustomer.paymentScore} />
+              <PaymentScoreBadge paymentScore={selectedCustomer.paymentScore} scoreStatus={scoreStatus} />
             </div>
 
             <h4 className="text-base font-black text-slate-900">
@@ -1304,6 +1334,7 @@ const Customers = () => {
           </div>
           <PaymentScoreBadge
             paymentScore={customer.paymentScore}
+            scoreStatus={scoreStatus}
           />
         </div>
       ),
@@ -1633,7 +1664,14 @@ const Customers = () => {
 // ======================================================
 
 // Payment Score Badge for Table, Details Selector & Profiles
-const PaymentScoreBadge = ({ paymentScore }) => {
+const PaymentScoreBadge = ({ paymentScore, scoreStatus = 'ready' }) => {
+  if (!paymentScore && scoreStatus !== 'ready') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border bg-slate-100 border-slate-200 text-slate-500 whitespace-nowrap">
+        {scoreStatus === 'loading' ? 'Loading score...' : 'Score unavailable'}
+      </span>
+    );
+  }
   if (!paymentScore || paymentScore.score === null || paymentScore.score === undefined) {
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border bg-slate-100 border-slate-200 text-slate-500 whitespace-nowrap">

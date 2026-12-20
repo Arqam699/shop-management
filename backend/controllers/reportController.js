@@ -69,10 +69,8 @@ const getDashboardStats = async (
     // 1. INVENTORY KPIs
     // ========================================================
 
-    const [
-      products,
-      totalCustomers,
-    ] = await Promise.all([
+    // Inventory and financial lists are independent; fetch them together.
+    const [products, totalCustomers, salesList, allFinancingPlans, allPaymentsList, expensesList] = await Promise.all([
       Product.find({
         shopId,
       })
@@ -84,62 +82,7 @@ const getDashboardStats = async (
       Customer.countDocuments({
         shopId,
       }),
-    ]);
 
-    const totalProducts = products.length;
-    const lowStockCount = products.reduce(
-      (count, product) => count + (product.status === 'Low Stock' ? 1 : 0),
-      0
-    );
-    const outOfStockCount = products.reduce(
-      (count, product) => count + (product.status === 'Out of Stock' ? 1 : 0),
-      0
-    );
-
-
-    const totalStockQuantity =
-      products.reduce(
-        (
-          sum,
-          product
-        ) =>
-          sum +
-          Number(
-            product.quantity || 0
-          ),
-        0
-      );
-
-
-    const inventoryCostValue =
-      products.reduce(
-        (
-          sum,
-          product
-        ) =>
-          sum +
-          (
-            Number(
-              product.purchasePrice || 0
-            ) *
-            Number(
-              product.quantity || 0
-            )
-          ),
-        0
-      );
-
-
-    // ========================================================
-    // 2. RAW LISTS
-    // ========================================================
-
-    const [
-      salesList,
-      allFinancingPlans,
-      allPaymentsList,
-      expensesList,
-    ] = await Promise.all([
 
       // ------------------------------------------------------
       // SALES
@@ -203,6 +146,50 @@ const getDashboardStats = async (
 
 
     ]);
+
+    const totalProducts = products.length;
+    const lowStockCount = products.reduce(
+      (count, product) => count + (product.status === 'Low Stock' ? 1 : 0),
+      0
+    );
+    const outOfStockCount = products.reduce(
+      (count, product) => count + (product.status === 'Out of Stock' ? 1 : 0),
+      0
+    );
+
+
+    const totalStockQuantity =
+      products.reduce(
+        (
+          sum,
+          product
+        ) =>
+          sum +
+          Number(
+            product.quantity || 0
+          ),
+        0
+      );
+
+
+    const inventoryCostValue =
+      products.reduce(
+        (
+          sum,
+          product
+        ) =>
+          sum +
+          (
+            Number(
+              product.purchasePrice || 0
+            ) *
+            Number(
+              product.quantity || 0
+            )
+          ),
+        0
+      );
+
 
     // A sale assigned to a book belongs to Book Wise Audit, not the live
     // dashboard. Keep its invoice, payments, and customer history untouched.
@@ -820,8 +807,8 @@ const getDashboardStats = async (
     // 4. URGENT DUE / OVERDUE INSTALLMENTS
     // ========================================================
 
-    const urgentInstallments =
-      await Installment.find({
+    const [urgentInstallments, activePlans, overduePlans] = await Promise.all([
+      Installment.find({
 
         shopId,
         installmentPlan: { $nin: auditPlanIds },
@@ -864,17 +851,7 @@ const getDashboardStats = async (
           dueDate: 1,
         })
         .limit(5)
-        .lean();
-
-
-    // ========================================================
-    // 5. SALES PERIOD CALCULATIONS
-    // ========================================================
-
-    const [
-      activePlans,
-      overduePlans,
-    ] = await Promise.all([
+        .lean(),
       // ------------------------------------------------------
       // ACTIVE PLANS
       // ------------------------------------------------------

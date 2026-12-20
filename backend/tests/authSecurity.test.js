@@ -21,7 +21,7 @@ test('temporary-password sessions are restricted at the API and setup remains av
   const admin = { _id: 'admin', shopId: 'shop', sessionVersion: 0 };
   const shop = { mustChangePassword: true, authVersion: 0, subscriptionStatus: 'Active', authorizedDevices: [{ deviceId: 'device', sessionIdHash: crypto.createHash('sha256').update(sessionId).digest('hex') }] };
   Admin.findById = () => ({ select: async () => admin });
-  Shop.findById = async () => shop;
+  Shop.findById = () => ({ select: async () => shop });
   const token = jwt.sign({ userId: 'admin', shopId: 'shop', deviceId: 'device', sessionId }, process.env.JWT_SECRET);
   const req = () => ({ cookies: { token }, get: () => 'device' });
   let nextCalled = false;
@@ -37,6 +37,53 @@ test('temporary-password sessions are restricted at the API and setup remains av
   nextCalled = false;
   await protect(req(), response(), () => { nextCalled = true; });
   assert.equal(nextCalled, true);
+});
+
+test('authentication projections preserve device, session, suspension and expiry checks', async (t) => {
+  const originalAdminFind = Admin.findById;
+  const originalShopFind = Shop.findById;
+  t.after(() => { Admin.findById = originalAdminFind; Shop.findById = originalShopFind; });
+  const sessionId = 'session-id';
+  const admin = { _id: 'admin', email: 'admin@example.com', shopId: 'shop', sessionVersion: 0 };
+  const shop = {
+    mustChangePassword: false, authVersion: 0, subscriptionStatus: 'Active',
+    authorizedDevices: [{ deviceId: 'device', sessionIdHash: crypto.createHash('sha256').update(sessionId).digest('hex') }],
+    async save() { this.saved = true; },
+  };
+  Admin.findById = () => ({ select: async (fields) => {
+    for (const field of ['shopId', 'sessionVersion', 'email']) assert.ok(fields.split(' ').includes(field));
+    return admin;
+  } });
+  Shop.findById = () => ({ select: async (fields) => {
+    for (const field of ['authorizedDevices', 'subscriptionStatus', 'subscriptionExpiresAt', 'authVersion', 'mustChangePassword', 'isDemoAccount', 'subscriptionPlan', 'monthlyCharge']) {
+      assert.ok(fields.split(' ').includes(field));
+    }
+    return shop;
+  } });
+  const token = jwt.sign({ userId: 'admin', shopId: 'shop', deviceId: 'device', sessionId }, process.env.JWT_SECRET);
+  const req = () => ({ cookies: { token }, get: () => 'device' });
+  const denied = async (code) => {
+    const res = response();
+    await protect(req(), res, () => assert.fail('expected access to be denied'));
+    assert.equal(res.body.code, code);
+  };
+
+  shop.authorizedDevices[0].sessionIdHash = '0'.repeat(64);
+  await denied('DEVICE_SESSION_REVOKED');
+  shop.authorizedDevices[0].sessionIdHash = crypto.createHash('sha256').update(sessionId).digest('hex');
+  admin.sessionVersion = 1;
+  await denied('SESSION_REVOKED');
+  admin.sessionVersion = 0;
+  shop.authVersion = 1;
+  await denied('SESSION_REVOKED');
+  shop.authVersion = 0;
+  shop.subscriptionStatus = 'Suspended';
+  await denied('ACCOUNT_SUSPENDED');
+  shop.subscriptionStatus = 'Active';
+  shop.subscriptionExpiresAt = new Date(Date.now() - 1000);
+  await denied('SUBSCRIPTION_EXPIRED');
+  assert.equal(shop.subscriptionStatus, 'Expired');
+  assert.equal(shop.saved, true);
 });
 
 test('normal password changes require the correct current password, while setup still works', async (t) => {
