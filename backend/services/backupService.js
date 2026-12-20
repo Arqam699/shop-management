@@ -12,10 +12,7 @@
 // ============================================================
 
 const mongoose = require('mongoose'); 
-const loadArchiver = async () => {
-  const imported = await import('archiver');
-  return imported.ZipArchive;
-};
+const JSZip = require('jszip');
 const fs = require('fs');
 const fsp = fs.promises;
 const os = require('os');
@@ -2861,156 +2858,22 @@ const buildBackupTextFiles = ({
 // VERCEL SAFE.
 // ============================================================
 
-const createZipBufferFromTextFiles = async (
-  files,
-  zipRootName
-) => {
-const archiver = await loadArchiver();
-  return new Promise(
-    async (
-      resolve,
-      reject
-    ) => {
-      const archive =
-        new archiver({
-          zlib: {
-            level: 9,
-          },
-        });
-
-      const chunks = [];
-
-      let settled = false;
-
-      const fail = (
-        error
-      ) => {
-        if (settled) {
-          return;
-        }
-
-        settled = true;
-
-        reject(error);
-      };
-
-      archive.on(
-        'data',
-        (chunk) => {
-          chunks.push(
-            chunk
-          );
-        }
-      );
-
-      archive.on(
-        'warning',
-        (warning) => {
-          if (
-            warning.code ===
-            'ENOENT'
-          ) {
-            console.warn(
-              '[BACKUP ZIP WARNING]',
-              warning.message
-            );
-
-            return;
-          }
-
-          fail(
-            warning
-          );
-        }
-      );
-
-      archive.on(
-        'error',
-        (error) => {
-          fail(
-            error
-          );
-        }
-      );
-
-      archive.on(
-        'end',
-        () => {
-          if (settled) {
-            return;
-          }
-
-          settled = true;
-
-          const buffer =
-            Buffer.concat(
-              chunks
-            );
-
-          if (
-            !buffer.length
-          ) {
-            reject(
-              new Error(
-                'Generated backup ZIP is empty.'
-              )
-            );
-
-            return;
-          }
-
-          console.log(
-            `[BACKUP ZIP] Created in memory: ${buffer.length} bytes`
-          );
-
-          resolve(
-            buffer
-          );
-        }
-      );
-
-      try {
-        const root =
-          sanitizeZipPath(
-            zipRootName ||
-              'BACKUP'
-          );
-
-        for (
-          const [
-            fileName,
-            content,
-          ] of Object.entries(
-            files
-          )
-        ) {
-          const safeName =
-            sanitizeZipPath(
-              fileName
-            );
-
-          archive.append(
-            Buffer.from(
-              String(
-                content || ''
-              ),
-              'utf8'
-            ),
-            {
-              name:
-                `${root}/${safeName}`,
-            }
-          );
-        }
-
-        await archive.finalize();
-      } catch (error) {
-        fail(error);
-      }
-    }
-  );
+const createZipBufferFromTextFiles = async (files, zipRootName) => {
+  const zip = new JSZip();
+  const root = sanitizeZipPath(zipRootName || 'BACKUP');
+  for (const [fileName, content] of Object.entries(files)) {
+    const safeName = sanitizeZipPath(fileName);
+    zip.file(`${root}/${safeName}`, String(content || ''), { createFolders: false });
+  }
+  const buffer = await zip.generateAsync({
+    type: 'nodebuffer',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 9 },
+  });
+  if (!buffer.length) throw new Error('Generated backup ZIP is empty.');
+  console.log(`[BACKUP ZIP] Created in memory: ${buffer.length} bytes`);
+  return buffer;
 };
-
 // ============================================================
 // SAFE ZIP PATH
 // ============================================================
@@ -3748,146 +3611,39 @@ const createBackup = async (
 // Kept for local compatibility.
 // ============================================================
 
-const createZipBufferFromDirectory = async (
-  directory,
-  zipRootName
-) => {
-  if (
-    isVercelEnvironment()
-  ) {
-    throw new Error(
-      'Directory-based ZIP is disabled on Vercel. Use in-memory TXT ZIP generation.'
-    );
+const createZipBufferFromDirectory = async (directory, zipRootName) => {
+  if (isVercelEnvironment()) {
+    throw new Error('Directory-based ZIP is disabled on Vercel. Use in-memory TXT ZIP generation.');
   }
-const archiver = await loadArchiver();
-  return new Promise(
-    async (
-      resolve,
-      reject
-    ) => {
-      try {
-        const archive =
-          new archiver({
-            zlib: {
-              level: 9,
-            },
-          });
+  const stat = await fsp.stat(directory);
+  if (!stat.isDirectory()) throw new Error(`Backup directory does not exist: ${directory}`);
 
-        const chunks = [];
-
-        let settled = false;
-
-        const fail = (
-          error
-        ) => {
-          if (
-            settled
-          ) {
-            return;
-          }
-
-          settled = true;
-
-          reject(error);
-        };
-
-        archive.on(
-          'data',
-          (chunk) => {
-            chunks.push(
-              chunk
-            );
-          }
-        );
-
-        archive.on(
-          'warning',
-          (warning) => {
-            if (
-              warning.code ===
-              'ENOENT'
-            ) {
-              console.warn(
-                '[BACKUP ZIP WARNING]',
-                warning.message
-              );
-
-              return;
-            }
-
-            fail(
-              warning
-            );
-          }
-        );
-
-        archive.on(
-          'error',
-          (error) => {
-            fail(error);
-          }
-        );
-
-        archive.on(
-          'end',
-          () => {
-            if (
-              settled
-            ) {
-              return;
-            }
-
-            settled = true;
-
-            const buffer =
-              Buffer.concat(
-                chunks
-              );
-
-            if (
-              !buffer.length
-            ) {
-              reject(
-                new Error(
-                  'Generated backup ZIP is empty.'
-                )
-              );
-
-              return;
-            }
-
-            resolve(
-              buffer
-            );
-          }
-        );
-
-        const stat =
-          await fsp.stat(
-            directory
-          );
-
-        if (
-          !stat.isDirectory()
-        ) {
-          throw new Error(
-            `Backup directory does not exist: ${directory}`
-          );
-        }
-
-        archive.directory(
-          directory,
-          zipRootName
-        );
-
-        await archive.finalize();
-      } catch (error) {
-        reject(error);
+  const zip = new JSZip();
+  const root = zipRootName ? sanitizeZipPath(zipRootName) : '';
+  const addDirectory = async (diskPath, relativePath) => {
+    const entries = await fsp.readdir(diskPath, { withFileTypes: true });
+    for (const entry of entries) {
+      const childPath = path.join(diskPath, entry.name);
+      const zipPath = [relativePath, entry.name].filter(Boolean).join('/');
+      if (entry.isDirectory()) {
+        zip.folder(zipPath);
+        await addDirectory(childPath, zipPath);
+      } else if (entry.isFile()) {
+        zip.file(zipPath, await fsp.readFile(childPath));
+      } else {
+        throw new Error(`Unsupported backup entry: ${childPath}`);
       }
     }
-  );
+  };
+  await addDirectory(directory, root);
+  const buffer = await zip.generateAsync({
+    type: 'nodebuffer',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 9 },
+  });
+  if (!buffer.length) throw new Error('Generated backup ZIP is empty.');
+  return buffer;
 };
-
 // ============================================================
 // AUTOMATIC DAILY BACKUPS
 //

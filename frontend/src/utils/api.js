@@ -252,7 +252,10 @@ api.interceptors.response.use(
     const isAnonymousAuthCheck =
       isCurrentAdminRequest && code === 'AUTH_REQUIRED';
 
-    if (!isCurrentAdminRequest && !error.config?.silentErrorToast && !axios.isCancel(error)) {
+    // Password setup is an authenticated state, not a revoked session.
+    const isPasswordSetupRequired = code === 'PASSWORD_CHANGE_REQUIRED';
+
+    if (!isCurrentAdminRequest && !isPasswordSetupRequired && !error.config?.silentErrorToast && !axios.isCancel(error)) {
       const message = typeof data?.message === 'string' && data.message.trim()
         ? data.message
         : error.code === 'ECONNABORTED'
@@ -267,6 +270,7 @@ api.interceptors.response.use(
       !isLoginRequest &&
       !isSuperAdminRequest &&
       !isAnonymousAuthCheck &&
+      !isPasswordSetupRequired &&
       (
         shouldLogout ||
         status === 401 ||

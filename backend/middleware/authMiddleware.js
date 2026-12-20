@@ -29,7 +29,7 @@ const clearAuthCookie = (res) => {
 // PROTECT
 // ========================================================
 
-const protect = async (req, res, next) => {
+const authenticate = (allowPasswordSetup = false) => async (req, res, next) => {
   const token = req.cookies?.token;
 
   // ======================================================
@@ -300,6 +300,15 @@ const protect = async (req, res, next) => {
       });
     }
 
+    // A temporary password grants access only to the setup and session endpoints.
+    if (shop.mustChangePassword && !allowPasswordSetup) {
+      return res.status(403).json({
+        success: false,
+        code: 'PASSWORD_CHANGE_REQUIRED',
+        message: 'Please change your temporary password before continuing.',
+      });
+    }
+
     // ====================================================
     // ATTACH SHOP
     // ====================================================
@@ -348,6 +357,10 @@ const protect = async (req, res, next) => {
   }
 };
 
+const protect = authenticate();
+const protectPasswordSetup = authenticate(true);
+
 module.exports = {
   protect,
+  protectPasswordSetup,
 };

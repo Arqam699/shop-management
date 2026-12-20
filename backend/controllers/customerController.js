@@ -106,7 +106,7 @@ const generateCustomerID = async (shopId) => {
     const counter = await Counter.findOneAndUpdate(
       { _id: counterId },
       { $inc: { seq: 1 } },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
 
     return String(counter.seq).padStart(2, '0');

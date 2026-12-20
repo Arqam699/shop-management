@@ -149,16 +149,17 @@ const verifySuperAdminLoginOtp = async (req, res) => {
 
     const id = String(challenge.userId);
     const otpCollection = mongoose.connection.collection('super_admin_login_otps');
-    const record = await otpCollection.findOne({ superAdminId: id });
+    // Atomically reserve one of the five attempts, including under concurrency.
+    const record = await otpCollection.findOneAndUpdate(
+      { superAdminId: id, expiresAt: { $gt: new Date() }, attempts: { $lt: 5 } },
+      { $inc: { attempts: 1 } },
+      { returnDocument: 'after' }
+    );
     const suppliedHash = crypto.createHash('sha256')
       .update(`${id}:${otp}:${process.env.JWT_SECRET}`).digest('hex');
     const hashMatches = record && /^[a-f0-9]{64}$/.test(record.codeHash || '') &&
       crypto.timingSafeEqual(Buffer.from(record.codeHash, 'hex'), Buffer.from(suppliedHash, 'hex'));
-    if (!record || record.expiresAt < new Date() || record.attempts >= 5 || !hashMatches) {
-      if (record) {
-        await otpCollection.updateOne({ _id: record._id }, { $inc: { attempts: 1 } });
-        if (record.attempts + 1 >= 5) await otpCollection.deleteOne({ _id: record._id });
-      }
+    if (!hashMatches) {
       return res.status(401).json({ success: false, message: 'The verification code is invalid or expired.' });
     }
 

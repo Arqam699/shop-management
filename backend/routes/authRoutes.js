@@ -1,7 +1,7 @@
 const express = require('express');
 
 const router = express.Router();
-const { adminLoginLimiter, demoSignupLimiter, demoOtpSendLimiter, demoOtpVerifyLimiter } = require('../middleware/rateLimiters');
+const { adminLoginLimiter, passwordChangeLimiter, demoSignupLimiter, demoOtpSendLimiter, demoOtpVerifyLimiter } = require('../middleware/rateLimiters');
 
 const {
   loginAdmin,
@@ -12,7 +12,7 @@ const {
 const { createDemoShop, sendDemoEmailOtp, verifyDemoEmailOtp } = require('../controllers/demoController');
 
 const {
-  protect,
+  protectPasswordSetup,
 } = require('../middleware/authMiddleware');
 
 // ========================================================
@@ -44,7 +44,8 @@ router.post(
 
 router.patch(
   '/change-password',
-  protect,
+  protectPasswordSetup,
+  passwordChangeLimiter,
   changeAdminPassword
 );
 
@@ -54,7 +55,7 @@ router.patch(
 
 router.post(
   '/logout',
-  protect,
+  protectPasswordSetup,
   logoutAdmin
 );
 
@@ -64,7 +65,7 @@ router.post(
 
 router.get(
   '/me',
-  protect,
+  protectPasswordSetup,
   getAdminProfile
 );
 

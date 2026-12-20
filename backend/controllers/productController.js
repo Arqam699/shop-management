@@ -73,7 +73,7 @@ const generateSKU = async (shopId) => {
       await Counter.findOneAndUpdate(
         { _id: counterId },
         { $setOnInsert: { seq: maxExistingId } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       );
     } catch (error) {
       // Another request may initialize the same shop counter concurrently.
@@ -92,7 +92,7 @@ const generateSKU = async (shopId) => {
   const nextCounter = await Counter.findOneAndUpdate(
     { _id: counterId },
     { $inc: { seq: 1 } },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
   ).select('seq').lean();
 
   return String(nextCounter.seq);

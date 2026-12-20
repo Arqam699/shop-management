@@ -38,16 +38,31 @@ const verifyDemoEmailOtp = async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
   if (!validateEmail(email) || !/^\d{6}$/.test(otp)) return res.status(400).json({ success: false, message: 'Enter the six-digit code sent to your email.' });
-  const otpHash = crypto.createHash('sha256').update(`${email}:${otp}:${process.env.JWT_SECRET}`).digest('hex');
-  const otpCollection = mongoose.connection.collection('demo_email_otps');
-  const record = await otpCollection.findOne({ email });
-  if (!record || record.expiresAt < new Date() || record.attempts >= 5 || record.codeHash !== otpHash) {
-    if (record) await otpCollection.updateOne({ email }, { $inc: { attempts: 1 } });
-    return res.status(400).json({ success: false, message: 'That code is invalid or expired. Request a new code and try again.' });
+  try {
+    const otpHash = crypto.createHash('sha256').update(`${email}:${otp}:${process.env.JWT_SECRET}`).digest('hex');
+    const otpCollection = mongoose.connection.collection('demo_email_otps');
+    // Reserve an attempt atomically so concurrent requests cannot exceed the limit.
+    const record = await otpCollection.findOneAndUpdate(
+      { email, expiresAt: { $gt: new Date() }, attempts: { $lt: 5 } },
+      { $inc: { attempts: 1 } },
+      { returnDocument: 'after' }
+    );
+    const matches = record && /^[a-f0-9]{64}$/.test(record.codeHash || '') &&
+      crypto.timingSafeEqual(Buffer.from(record.codeHash, 'hex'), Buffer.from(otpHash, 'hex'));
+    if (!matches) {
+      return res.status(400).json({ success: false, message: 'That code is invalid or expired. Request a new code and try again.' });
+    }
+    // Consume only the challenge that was verified, and issue at most one token.
+    const consumed = await otpCollection.deleteOne({ _id: record._id, codeHash: record.codeHash });
+    if (consumed.deletedCount !== 1) {
+      return res.status(400).json({ success: false, message: 'That code is invalid or expired. Request a new code and try again.' });
+    }
+    const verificationToken = jwt.sign({ purpose: 'demo-email', email }, process.env.JWT_SECRET, { expiresIn: '15m' });
+    return res.json({ success: true, verificationToken });
+  } catch (error) {
+    console.error('Demo OTP verification error:', error);
+    return res.status(500).json({ success: false, message: 'Could not verify the code. Please try again.' });
   }
-  await otpCollection.deleteOne({ email });
-  const verificationToken = jwt.sign({ purpose: 'demo-email', email }, process.env.JWT_SECRET, { expiresIn: '15m' });
-  return res.json({ success: true, verificationToken });
 };
 
 

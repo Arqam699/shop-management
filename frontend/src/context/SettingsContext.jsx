@@ -38,10 +38,10 @@ export const SettingsProvider = ({ children }) => {
   // FETCH SETTINGS
   // ==========================================
   const fetchSettings = useCallback(async () => {
-    if (!admin) {
+    if (!admin || admin.mustChangePassword) {
       setLoading(false);
 
-      // Reset settings when admin logs out
+      // Do not load shop data until password setup is complete.
       setSettings({
         shopName: 'My Electronics Shop',
         shopAddress: '',
@@ -83,7 +83,7 @@ export const SettingsProvider = ({ children }) => {
   // ==========================================
   useEffect(() => {
     fetchSettings();
-  }, [admin]);
+  }, [fetchSettings]);
 
 
   // ==========================================

@@ -1,7 +1,7 @@
 const { rateLimit } = require('express-rate-limit');
 const MongoRateLimitStore = require('../utils/mongoRateLimitStore');
 
-const createLoginLimiter = (collectionName) => rateLimit({
+const createLoginLimiter = (collectionName, message = 'Too many login attempts. Please try again in 15 minutes.') => rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: 'draft-7',
@@ -10,7 +10,7 @@ const createLoginLimiter = (collectionName) => rateLimit({
   message: {
     success: false,
     code: 'RATE_LIMITED',
-    message: 'Too many login attempts. Please try again in 15 minutes.',
+    message,
   },
 });
 
@@ -38,6 +38,7 @@ const demoOtpVerifyLimiter = createDemoLimiter(
 
 module.exports = {
   adminLoginLimiter: createLoginLimiter('admin_login_rate_limits'),
+  passwordChangeLimiter: createLoginLimiter('password_change_rate_limits', 'Too many password change attempts. Please try again in 15 minutes.'),
   superAdminLoginLimiter: createLoginLimiter('super_admin_login_rate_limits'),
   superAdminOtpVerifyLimiter: createDemoLimiter(
     'super_admin_otp_verify_rate_limits', 10,

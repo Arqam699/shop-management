@@ -19,7 +19,7 @@ const saveNote = async (req, res) => {
     const note = await Note.findOneAndUpdate(
       { shopId: req.shopId, noteKey: 'primary' },
       { $set: { content }, $setOnInsert: { shopId: req.shopId, noteKey: 'primary' } },
-      { new: true, upsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, runValidators: true }
     );
     return res.json({ success: true, data: note });
   } catch (error) {

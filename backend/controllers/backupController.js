@@ -156,8 +156,9 @@ exports.downloadBackup = async (
     ).json({
       success: false,
       message:
-        error.message ||
-        'Complete backup create nahi ho saka.',
+        error.message === 'Shop not found'
+          ? 'Shop not found.'
+          : 'Complete backup create nahi ho saka.',
     });
   }
 };
@@ -400,7 +401,6 @@ exports.getBackupInfo = async (
       success:
         false,
       message:
-        error.message ||
         'Backup information load nahi ho saki.',
     });
   }

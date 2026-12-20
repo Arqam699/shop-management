@@ -1,16 +1,17 @@
-
 {
   "name": "shop-management-backend",
   "version": "1.0.0",
   "description": "Backend API for Electronics Shop Management System",
   "main": "server.js",
   "type": "commonjs",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js"
   },
   "dependencies": {
-    "archiver": "^8.0.0",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
@@ -19,7 +20,8 @@
     "express-rate-limit": "^7.4.1",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.24.7",
+    "jszip": "^3.10.2",
+    "mongoose": "^9.13.6",
     "node-cron": "^4.6.0"
   }
 }

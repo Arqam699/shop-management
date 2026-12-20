@@ -445,7 +445,7 @@ export const AuthProvider = ({
   // ======================================================
 
   const changePassword = useCallback(
-    async (newPassword, confirmPassword) => {
+    async (newPassword, confirmPassword, currentPassword) => {
       try {
         const response =
           await api.patch(
@@ -453,6 +453,7 @@ export const AuthProvider = ({
             {
               newPassword,
               confirmPassword,
+              currentPassword,
             }
           );
 

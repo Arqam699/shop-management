@@ -381,6 +381,7 @@ const changeAdminPassword = async (
     const {
       newPassword,
       confirmPassword,
+      currentPassword,
     } = req.body;
 
     // ====================================================
@@ -507,6 +508,20 @@ const changeAdminPassword = async (
         message:
           'Shop account was not found.',
       });
+    }
+
+    // Reauthenticate normal password changes. A freshly reset temporary
+    // password is already required to log in before the setup flow.
+    if (!shop.mustChangePassword) {
+      if (typeof currentPassword !== 'string' || !currentPassword ||
+          Buffer.byteLength(currentPassword, 'utf8') > 72 ||
+          !(await admin.comparePassword(currentPassword))) {
+        return res.status(400).json({
+          success: false,
+          code: 'CURRENT_PASSWORD_INVALID',
+          message: 'Current password is required and must be correct.',
+        });
+      }
     }
 
     // ====================================================
