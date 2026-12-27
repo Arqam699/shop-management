@@ -7,6 +7,8 @@ const Installment = require('../models/Installment');
 const Payment = require('../models/Payment');
 const Sale = require('../models/Sale');
 const Return = require('../models/Return');
+const StockMovement = require('../models/StockMovement');
+const prepareInstallmentProducts = require('../utils/prepareInstallmentProducts');
 
 // ============================================================
 // PAYMENT ID
@@ -1871,7 +1873,7 @@ const reviseInstallmentPlan = async (req, res) => {
     const shopId = req.shopId;
     const plan = await InstallmentPlan.findOne({ _id: req.params.id, shopId });
     if (!plan) return res.status(404).json({ message: 'Installment plan not found.' });
-    if (plan.status === 'Completed' || Number(plan.remainingBalance || 0) <= 0) {
+    if ((plan.status === 'Completed' || Number(plan.remainingBalance || 0) <= 0) && req.body.items === undefined) {
       return res.status(400).json({ message: 'A completed installment plan cannot be revised.' });
     }
 
@@ -1914,15 +1916,19 @@ const reviseInstallmentPlan = async (req, res) => {
       (downPaymentFirst ? 0 : downPayment) + oldTotals.totalPaid + oldBalanceReduction
     );
 
-    const priceBeforeMarkup = roundMoney(sale.finalTotal || 0);
-    const markupBase = downPaymentFirst
-      ? Math.max(0, priceBeforeMarkup - downPayment)
-      : priceBeforeMarkup;
+    const oldPriceBeforeMarkup = roundMoney(sale.finalTotal || 0);
+    const oldMarkupBase = downPaymentFirst ? Math.max(0, oldPriceBeforeMarkup - downPayment) : oldPriceBeforeMarkup;
+    const productEdit = req.body.items === undefined ? null : await prepareInstallmentProducts(sale, req.body.items, shopId);
+    const priceBeforeMarkup = productEdit ? productEdit.fields.finalTotal : oldPriceBeforeMarkup;
+    if (priceBeforeMarkup < downPayment) {
+      return res.status(400).json({ message: 'The revised product total cannot be less than the original down payment.' });
+    }
+    const markupBase = downPaymentFirst ? Math.max(0, priceBeforeMarkup - downPayment) : priceBeforeMarkup;
     const savedMarkupPercentage = Number(sale.markupPercentage || 0);
     const currentMarkupPercentage = savedMarkupPercentage > 0
       ? savedMarkupPercentage
-      : markupBase > 0
-        ? Math.max(0, (Number(plan.totalAmount || priceBeforeMarkup) - priceBeforeMarkup) / markupBase * 100)
+      : oldMarkupBase > 0
+        ? Math.max(0, (Number(plan.totalAmount || oldPriceBeforeMarkup) - oldPriceBeforeMarkup) / oldMarkupBase * 100)
         : getMarkupPercentageForDuration(oldDuration);
     const requestedMarkupPercentage = req.body.markupPercentage === undefined
       ? currentMarkupPercentage * newDuration / oldDuration
@@ -1931,7 +1937,7 @@ const reviseInstallmentPlan = async (req, res) => {
       return res.status(400).json({ message: 'Markup percentage must be a valid amount of zero or more.' });
     }
     const markupPercentage = roundMoney(requestedMarkupPercentage);
-    const lastRevisionChangedTerms = newDuration !== oldDuration ||
+    const lastRevisionChangedTerms = Boolean(productEdit) || newDuration !== oldDuration ||
       Math.abs(markupPercentage - currentMarkupPercentage) > 0.005;
     const markupAmount = roundMoney(markupBase * markupPercentage / 100);
     const newTotalAmount = roundMoney(priceBeforeMarkup + markupAmount);
@@ -2049,6 +2055,7 @@ const reviseInstallmentPlan = async (req, res) => {
 
     const previousDuration = Number(plan.selectedDuration || plan.duration || 0);
     const changeSummary = [];
+    if (productEdit) changeSummary.push(`Invoice products updated; base total: ${oldPriceBeforeMarkup} → ${priceBeforeMarkup}`);
     if (newDuration !== previousDuration) {
       changeSummary.push(`Duration: ${previousDuration} → ${newDuration} months`);
     }
@@ -2063,6 +2070,13 @@ const reviseInstallmentPlan = async (req, res) => {
     }
 
     const priorRevision = {
+      product: sale.product,
+      items: sale.items?.map((item) => item.toObject?.() || { ...item }),
+      quantity: sale.quantity,
+      unitPrice: sale.unitPrice,
+      subtotal: sale.subtotal,
+      discount: sale.discount,
+      finalTotal: sale.finalTotal,
       revisionNumber: currentRevision,
       lastRevisionChange: plan.lastRevisionChange,
       selectedDuration: plan.selectedDuration,
@@ -2111,6 +2125,18 @@ const reviseInstallmentPlan = async (req, res) => {
       Number(installment.remainingAmount || 0) > 0.005 && !['Paid', 'Settled'].includes(installment.status)
     ).length;
     const revisedScheduledInstallmentCount = schedule.filter((installment) => !installment.isRevisionCredit).length;
+    if (productEdit) {
+      for (const { product, delta } of productEdit.stockChanges) {
+        const previousQuantity = Number(product.quantity);
+        product.quantity = previousQuantity + delta;
+        await product.save();
+        await StockMovement.create({ shopId, product: product._id, type: 'Adjustment', quantity: delta,
+          previousQuantity, newQuantity: product.quantity, reference: sale.saleId,
+          reason: 'Product correction on installment invoice' });
+      }
+      Object.assign(sale, productEdit.fields);
+      plan.product = sale.product;
+    }
     await Installment.deleteMany({ shopId, installmentPlan: plan._id, revisionNumber: nextRevision });
     await Installment.insertMany(newInstallments);
 
@@ -2195,6 +2221,7 @@ const reviseInstallmentPlan = async (req, res) => {
     });
   } catch (error) {
     console.error('REVISE INSTALLMENT PLAN ERROR:', error);
+    if (error.statusCode === 400) return res.status(400).json({ message: error.message });
     return res.status(500).json({ message: 'Failed to revise installment plan.', error: error.message });
   }
 };

@@ -233,7 +233,7 @@ const EditSale = () => {
   );
   const netInstallmentTotal = Math.max(
     0,
-    Number(installmentPlan?.totalAmount ?? installmentTotalPayable) - existingPlanDiscount
+    installmentTotalPayable - existingPlanDiscount
   );
 
   const handleSubmit = async (e) => {
@@ -241,13 +241,13 @@ const EditSale = () => {
     setErrorMsg('');
     setIsSaving(true);
 
-    if (!hasInstallmentPaymentHistory && cashItems.length === 0) {
+    if (cashItems.length === 0) {
       setErrorMsg('Add at least one product to this sale.');
       setIsSaving(false);
       return;
     }
 
-    if (!hasInstallmentPaymentHistory && cashItems.some((item) =>
+    if (cashItems.some((item) =>
       !item.product ||
       !Number.isInteger(Number(item.quantity)) ||
       Number(item.quantity) < 1 ||
@@ -277,6 +277,14 @@ const EditSale = () => {
         const response = await api.put(`/api/installments/${installmentPlan._id}/revise`, {
           duration,
           saleDate,
+          markupPercentage: Number(formData.markupPercentage || 0),
+          items: cashItems.map((item) => ({
+            product: item.product,
+            quantity: Number(item.quantity),
+            unitPrice: Number(item.unitPrice),
+            purchasePriceAtSale: Number(item.purchasePriceAtSale),
+            discount: Number(item.discount || 0),
+          })),
         });
         toast.success(response.data?.message || 'Installment plan updated; payment history preserved.');
         navigate(`/invoices/${id}`);
@@ -488,23 +496,13 @@ const EditSale = () => {
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
                 <p className="text-xs font-black text-amber-900">Payments already received</p>
                 <p className="mt-1 text-xs font-semibold leading-relaxed text-amber-800">
-                  This edit updates the existing installment plan only. Products, down payment, invoice number, and past receipts stay unchanged.
+                  Change the products below. Received payments will be credited against the revised deal, and the remaining installments will be recalculated.
                 </p>
-                <div className="mt-3 divide-y divide-amber-200/70">
-                  {cashItems.map((item, index) => {
-                    const product = products.find((entry) => String(entry._id) === String(item.product));
-                    return (
-                      <div key={`${item.product}-${index}`} className="flex flex-wrap justify-between gap-2 py-2 text-xs">
-                        <span className="font-black text-slate-800">{product?.name || 'Product'} {product?.model ? `(${product.model})` : ''}</span>
-                        <span className="font-bold text-slate-600">Qty {item.quantity} · {settings?.currency || 'PKR'} {Number(item.unitPrice || 0).toLocaleString()} each</span>
-                      </div>
-                    );
-                  })}
-                </div>
+
               </div>
             )}
 
-            {(formData.paymentType === 'Cash' || formData.paymentType === 'Installment') && !hasInstallmentPaymentHistory && (
+            {(formData.paymentType === 'Cash' || formData.paymentType === 'Installment') && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -677,9 +675,9 @@ const EditSale = () => {
                     </span>
                   </div>
                   <div className="flex justify-between text-sm font-black text-white pt-1">
-                    <span>{hasInstallmentPaymentHistory ? 'Current Remaining Balance' : 'Financed Balance'}</span>
+                    <span>{hasInstallmentPaymentHistory ? 'Revised Remaining Balance' : 'Financed Balance'}</span>
                     <span className="text-indigo-400 font-black">
-                      {settings?.currency || 'PKR'} {(hasInstallmentPaymentHistory ? Number(installmentPlan?.remainingBalance || 0) : remaining).toLocaleString()}
+                      {settings?.currency || 'PKR'} {(hasInstallmentPaymentHistory ? Math.max(0, netInstallmentTotal - amountReceivedBeforeRevision) : remaining).toLocaleString()}
                     </span>
                   </div>
                   {hasInstallmentPaymentHistory && (
