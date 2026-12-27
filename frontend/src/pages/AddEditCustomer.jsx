@@ -46,11 +46,11 @@ const EMPTY_GUARANTOR = {
   liveImageCapturedAt: null,
 };
 
-const AddEditCustomer = () => {
+const AddEditCustomer = ({ embedded = false, onCreated, onCancel }) => {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const isEditMode = Boolean(id);
+  const isEditMode = !embedded && Boolean(id);
 
   // =========================================================
   // FORM DATA
@@ -786,14 +786,20 @@ const AddEditCustomer = () => {
 
     try {
       setLoading(true);
+      let createdCustomer;
       if (isEditMode) {
         await api.put(`/customers/${id}`, payload);
         toast.success('Customer profile updated successfully!');
       } else {
-        await api.post('/customers', payload);
+        const response = await api.post('/customers', payload);
+        createdCustomer = response.data.data;
         toast.success('New customer registered successfully!');
       }
-      navigate('/customers');
+      if (embedded) {
+        onCreated?.(createdCustomer);
+      } else {
+        navigate('/customers');
+      }
     } catch (error) {
       console.error('SAVE CUSTOMER ERROR:', error);
       setErrorMsg(
@@ -1084,7 +1090,14 @@ const AddEditCustomer = () => {
   // MAIN FORM RENDER
   // =========================================================
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 animate-[pageEnter_0.45s_cubic-bezier(0.16,1,0.3,1)]">
+    <div className={`w-full max-w-5xl mx-auto space-y-6 ${embedded ? 'pb-20' : 'animate-[pageEnter_0.45s_cubic-bezier(0.16,1,0.3,1)]'}`}>
+      {embedded && (
+        <div className="sticky top-0 z-50 flex justify-end">
+          <button type="button" onClick={onCancel} disabled={loading || !!activeFingerprint || cameraOpen} aria-label="Close register customer" title="Close" className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm hover:bg-slate-100 disabled:opacity-50">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+      )}
       
       {/* =====================================================
           DARK HERO HEADER
@@ -1097,13 +1110,13 @@ const AddEditCustomer = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             
             <div className="flex items-center gap-3.5">
-              <Link
+              {!embedded && <Link
                 to="/customers"
                 className="w-11 h-11 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 shrink-0"
                 title="Back to Customers Directory"
               >
                 <ArrowLeft className="w-5 h-5" />
-              </Link>
+              </Link>}
 
               <div>
                 <div className="flex items-center gap-2 mb-1">
@@ -1625,17 +1638,17 @@ const AddEditCustomer = () => {
 
         {/* SUBMIT BUTTON BAR */}
         <div className="flex items-center justify-between rounded-2xl border border-slate-200/60 bg-white p-4 shadow-sm sm:p-5">
-          <Link
+          {embedded ? <button type="button" onClick={onCancel} disabled={loading || !!activeFingerprint || cameraOpen} className="px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-black text-slate-600 disabled:opacity-50">Cancel</button> : <Link
             to="/customers"
             className="px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-black text-slate-600 transition-all"
           >
             Cancel
-          </Link>
+          </Link>}
 
           <button
             type="submit"
             disabled={loading || !!activeFingerprint || cameraOpen}
-            className="fixed bottom-4 right-4 z-50 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white font-black text-xs shadow-lg shadow-blue-950/20 transition-shadow duration-200 hover:shadow-xl active:scale-95 disabled:opacity-50"
+            className={`fixed bottom-4 right-4 z-50 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white font-black text-xs shadow-lg shadow-blue-950/20 transition-shadow duration-200 hover:shadow-xl active:scale-95 disabled:opacity-50`}
           >
             {loading ? (
               <>

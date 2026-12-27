@@ -20,13 +20,14 @@ import {
   Tag,
   Barcode,
   Layers,
+  X,
 } from 'lucide-react';
 
-const AddEditProduct = () => {
+const AddEditProduct = ({ embedded = false, onCreated, onCancel }) => {
   const { settings } = useSettings();
   const { id } = useParams();
   const navigate = useNavigate();
-  const isEditMode = !!id;
+  const isEditMode = !embedded && !!id;
 
   const [formData, setFormData] = useState({
     name: '',
@@ -155,10 +156,12 @@ const AddEditProduct = () => {
     }
 
     try {
+      let createdProduct;
       if (isEditMode) {
         await api.put(`/api/products/${id}`, formData);
       } else {
-        await api.post('/api/products', formData);
+        const response = await api.post('/api/products', formData);
+        createdProduct = response.data.data;
       }
 
       toast.success(
@@ -167,7 +170,11 @@ const AddEditProduct = () => {
           : 'Product added successfully.'
       );
 
-      navigate('/inventory');
+      if (embedded) {
+        onCreated?.(createdProduct);
+      } else {
+        navigate('/inventory');
+      }
     } catch (error) {
       const message =
         error.response?.data?.message || 'Failed to save product configurations.';
@@ -206,7 +213,21 @@ const AddEditProduct = () => {
   // RENDER FORM
   // =====================================================
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-[pageEnter_0.45s_cubic-bezier(0.16,1,0.3,1)]">
+    <div className={`max-w-5xl mx-auto space-y-6 ${embedded ? 'pb-20' : 'animate-[pageEnter_0.45s_cubic-bezier(0.16,1,0.3,1)]'}`}>
+      {embedded && (
+        <div className="sticky top-0 z-50 flex justify-end">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={loading}
+            aria-label="Close add inventory"
+            title="Close"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm hover:bg-slate-100 disabled:opacity-50"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+      )}
       
       {/* =====================================================
           DARK HERO HEADER
@@ -219,13 +240,13 @@ const AddEditProduct = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             
             <div className="flex items-center gap-3.5">
-              <Link
+              {!embedded && <Link
                 to="/inventory"
                 className="w-11 h-11 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 shrink-0"
                 title="Back to Inventory"
               >
                 <ArrowLeft className="w-5 h-5" />
-              </Link>
+              </Link>}
 
               <div>
                 <div className="flex items-center gap-2 mb-1">
@@ -606,17 +627,17 @@ const AddEditProduct = () => {
 
         {/* FORM ACTION FOOTER */}
         <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
-          <Link
+          {embedded ? <button type="button" onClick={onCancel} disabled={loading} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-black text-slate-600 disabled:opacity-60">Cancel</button> : <Link
             to="/inventory"
             className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-black text-slate-600 transition-all"
           >
             Cancel
-          </Link>
+          </Link>}
 
           <button
             type="submit"
             disabled={loading}
-            className="fixed bottom-4 right-4 z-50 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white text-xs font-black shadow-lg shadow-blue-950/20 transition-shadow duration-200 hover:shadow-xl active:scale-95 disabled:opacity-60"
+            className={`fixed bottom-4 right-4 z-50 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white text-xs font-black shadow-lg shadow-blue-950/20 transition-shadow duration-200 hover:shadow-xl active:scale-95 disabled:opacity-60`}
           >
             {loading ? (
               <>

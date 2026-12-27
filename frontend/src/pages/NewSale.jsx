@@ -9,6 +9,8 @@ import {
 } from '../utils/cnicSearch';
 import { useSettings } from '../context/SettingsContext';
 import ExistingPrintPopup from '../components/ExistingPrintPopup';
+import AddEditProduct from './AddEditProduct';
+import AddEditCustomer from './AddEditCustomer';
 
 import {
   ArrowLeft,
@@ -122,6 +124,7 @@ const NewSale = () => {
 
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
+  const [showNewProductForm, setShowNewProductForm] = useState(false);
   const [books, setBooks] = useState([]);
 
   const [customerSearch, setCustomerSearch] = useState('');
@@ -139,8 +142,6 @@ const NewSale = () => {
   const [selectedBookId, setSelectedBookId] = useState('');
   const [isNewSale, setIsNewSale] = useState(true);
   const [showNewCashCustomerForm, setShowNewCashCustomerForm] = useState(false);
-  const [newCashCustomer, setNewCashCustomer] = useState({ fullName: '', fatherName: '', mobileNumber: '', cnic: '', address: '', city: 'Sangla Hill', referredBy: '' });
-  const [savingCashCustomer, setSavingCashCustomer] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [cashItems, setCashItems] = useState([]);
 
@@ -369,30 +370,6 @@ const NewSale = () => {
 
     setShowCustomerDropdown(false);
     setErrorMsg('');
-  };
-
-  const handleCreateCashCustomer = async () => {
-    const payload = Object.fromEntries(Object.entries(newCashCustomer).map(([key, value]) => [key, value.trim()]));
-    const cnicDigits = payload.cnic.replace(/\D/g, '');
-    const mobileDigits = payload.mobileNumber.replace(/\D/g, '');
-    if (!payload.fullName || !payload.fatherName || !payload.address || !payload.city || cnicDigits.length !== 13 || mobileDigits.length !== 11 || !mobileDigits.startsWith('03')) {
-      toast.error('Enter the required details, a 13 digit CNIC, and a Pakistani mobile number with 11 digits.');
-      return;
-    }
-    try {
-      setSavingCashCustomer(true);
-      const response = await api.post('/customers', { ...payload, cnic: `${cnicDigits.slice(0, 5)}-${cnicDigits.slice(5, 12)}-${cnicDigits.slice(12)}`, mobileNumber: `${mobileDigits.slice(0, 4)}-${mobileDigits.slice(4)}` });
-      const createdCustomer = response?.data?.data || response?.data?.customer || response?.data;
-      setCustomers((current) => [createdCustomer, ...current.filter((item) => String(item._id || item.id) !== String(createdCustomer._id || createdCustomer.id))]);
-      handleSelectCustomer(createdCustomer);
-      setShowNewCashCustomerForm(false);
-      setNewCashCustomer({ fullName: '', fatherName: '', mobileNumber: '', cnic: '', address: '', city: 'Sangla Hill', referredBy: '' });
-      toast.success('Customer saved and selected for this sale.');
-    } catch (error) {
-      toast.error(error?.response?.data?.message || 'Could not save the customer.');
-    } finally {
-      setSavingCashCustomer(false);
-    }
   };
 
   const handleSelectProduct = (product) => {
@@ -1905,41 +1882,12 @@ if (invalidDate) {
               </div>
 
               <div className="flex shrink-0 items-center gap-3">
-                <button type="button" onClick={() => setShowNewCashCustomerForm((open) => !open)} className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-100">{showNewCashCustomerForm ? 'Cancel' : '+ Add Customer'}</button>
+                <button type="button" onClick={() => { setShowCustomerDropdown(false); setShowNewCashCustomerForm(true); }} className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-100">+ Add Customer</button>
                 {selectedCustomer && <button type="button" onClick={clearCustomer} className="text-xs font-black text-rose-500 hover:text-rose-700">Clear Selection</button>}
               </div>
 
             </div>
 
-            {showNewCashCustomerForm && (
-              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
-                <div><h3 className="text-sm font-black text-slate-900">Add customer to this sale</h3><p className="mt-1 text-[10px] text-slate-500">The customer will be saved to your customer list and selected for this sale.</p></div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {[
-                    ['fullName', 'Customer name'],
-                    ['fatherName', 'Father name'],
-                    ['mobileNumber', 'Mobile number'],
-                    ['cnic', 'CNIC'],
-                    ['address', 'Address'],
-                    ['city', 'City'],
-                    ['referredBy', 'Customer reference / referred by'],
-                  ].map(([key, label]) => (
-                    <label key={key} className={`block text-[10px] font-bold text-slate-600 ${key === 'address' || key === 'referredBy' ? 'sm:col-span-2' : ''}`}>{label}
-                      <input type="text" inputMode={key === 'mobileNumber' || key === 'cnic' ? 'numeric' : undefined} maxLength={key === 'cnic' ? 15 : key === 'mobileNumber' ? 12 : undefined} placeholder={key === 'cnic' ? '12345-1234567-1' : key === 'mobileNumber' ? '0300-1234567' : ''} value={newCashCustomer[key]} onChange={(event) => setNewCashCustomer((current) => {
-                        let value = event.target.value;
-                        if (key === 'cnic') value = formatCnicSearchInput(value);
-                        if (key === 'mobileNumber') {
-                          const digits = value.replace(/\D/g, '').slice(0, 11);
-                          value = digits.length > 4 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits;
-                        }
-                        return { ...current, [key]: value };
-                      })} className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500" />
-                    </label>
-                  ))}
-                </div>
-                <button type="button" disabled={savingCashCustomer} onClick={handleCreateCashCustomer} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">{savingCashCustomer ? 'Saving customer…' : 'Save & Select Customer'}</button>
-              </div>
-            )}
 
             <div className="relative z-30">
 
@@ -2119,6 +2067,14 @@ if (invalidDate) {
 
               </div>
 
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => { setShowProductDropdown(false); setShowNewProductForm(true); }}
+                  className="rounded-lg bg-violet-50 px-3 py-2 text-xs font-black text-violet-700 hover:bg-violet-100"
+                >
+                  + Add Inventory
+                </button>
               {selectedProduct && (
                 <button
                   type="button"
@@ -2128,6 +2084,7 @@ if (invalidDate) {
                   Clear Selection
                 </button>
               )}
+              </div>
 
             </div>
 
@@ -3255,6 +3212,44 @@ if (invalidDate) {
         </div>
 
       </form>
+
+      {showNewCashCustomerForm && (
+        <dialog
+          ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+          aria-label="Register customer"
+          onCancel={(event) => event.preventDefault()}
+          className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto rounded-2xl bg-slate-50 p-4 shadow-2xl backdrop:bg-slate-950/60 sm:p-6"
+        >
+          <AddEditCustomer
+            embedded
+            onCancel={() => setShowNewCashCustomerForm(false)}
+            onCreated={(customer) => {
+              setCustomers((current) => [customer, ...current]);
+              handleSelectCustomer(customer);
+              setShowNewCashCustomerForm(false);
+            }}
+          />
+        </dialog>
+      )}
+
+      {showNewProductForm && (
+        <dialog
+          ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+          aria-label="Add inventory product"
+          onCancel={(event) => event.preventDefault()}
+          className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto rounded-2xl bg-slate-50 p-4 shadow-2xl backdrop:bg-slate-950/60 sm:p-6"
+        >
+          <AddEditProduct
+            embedded
+            onCancel={() => setShowNewProductForm(false)}
+            onCreated={(product) => {
+              setProducts((current) => [...current, product]);
+              setShowNewProductForm(false);
+              handleSelectProduct(product);
+            }}
+          />
+        </dialog>
+      )}
 
       <ExistingPrintPopup
         kind={printPopup?.kind}

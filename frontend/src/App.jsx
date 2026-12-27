@@ -8,6 +8,7 @@ import {
 } from 'react-router-dom';
 
 import toast, { Toaster } from 'react-hot-toast';
+import ToastLayer from './components/ToastLayer';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SettingsProvider } from './context/SettingsContext';
@@ -253,11 +254,13 @@ function App() {
 
         <FormErrorToasts />
 
+        <ToastLayer>
         <Toaster
           position="top-right"
           reverseOrder={false}
           gutter={10}
           containerStyle={{
+            zIndex: 100000,
             top: 76,
             right: 20,
           }}
@@ -291,6 +294,8 @@ function App() {
             },
           }}
         />
+
+        </ToastLayer>
 
         <Router>
           <AnalyticsPageTracker />
