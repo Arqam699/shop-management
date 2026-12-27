@@ -9,6 +9,7 @@ const Payment = require('../models/Payment');
 const Return = require('../models/Return');
 const Counter = require('../models/Counter');
 const Book = require('../models/Book');
+const { getBookAuditFilter } = require('../utils/bookAuditFilter');
 const mongoose = require('mongoose');
 const {
   getPaginationParams,
@@ -1726,6 +1727,9 @@ const getSales = async (req, res) => {
     };
 
     const requestedCustomer = String(req.query.customer || '').trim();
+    if (req.query.bookAudit === 'true') {
+      Object.assign(filter, await getBookAuditFilter(shopId));
+    }
     if (requestedCustomer && mongoose.Types.ObjectId.isValid(requestedCustomer)) {
       filter.customer = requestedCustomer;
     }

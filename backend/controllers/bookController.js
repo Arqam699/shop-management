@@ -2,6 +2,7 @@ const Book = require('../models/Book');
 const Sale = require('../models/Sale');
 const Return = require('../models/Return');
 const Settings = require('../models/Settings');
+const { getBookAuditFilter } = require('../utils/bookAuditFilter');
 
 const checkDeletionMode = async (shopId) => {
   const settings = await Settings.findOne({ shopId });
@@ -20,7 +21,8 @@ const checkDeletionMode = async (shopId) => {
 const getBooks = async (req, res) => {
   try {
     const books = await Book.find({ shopId: req.shopId }).sort({ createdAt: 1, name: 1 }).lean();
-    const sales = await Sale.find({ shopId: req.shopId, book: { $in: books.map((book) => book._id) } })
+    const auditFilter = req.query.bookAudit === 'true' ? await getBookAuditFilter(req.shopId) : {};
+    const sales = await Sale.find({ shopId: req.shopId, book: { $in: books.map((book) => book._id) }, ...auditFilter })
       .populate('items.product', 'name brand model sku')
       .populate('product', 'name brand model sku')
       .sort({ saleDate: -1, createdAt: -1 })

@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import toast from 'react-hot-toast';
 import api from '../utils/api';
 import { useSettings } from '../context/SettingsContext';
-import { BookOpen, Plus, RefreshCw, ReceiptText, Package, TrendingUp, Download, Search, X, Trash2, Lock } from 'lucide-react';
+import { BookOpen, Plus, RefreshCw, ReceiptText, Package, TrendingUp, Download, Search, X, Trash2, Lock, ChevronDown } from 'lucide-react';
 import ConfirmModal from '../components/ConfirmModal';
 
 const BookWiseAudit = () => {
@@ -31,13 +31,14 @@ const BookWiseAudit = () => {
     try {
       setLoading(true);
       const [booksResponse, salesResponse] = await Promise.all([
-        api.get('/api/books'),
-        api.get('/api/sales'),
+        api.get('/api/books', { params: { bookAudit: true } }),
+        api.get('/api/sales', { params: { bookAudit: true } }),
       ]);
       const result = booksResponse?.data?.data || [];
       const allSales = salesResponse?.data?.data || [];
       setBooks(Array.isArray(result) ? result : []);
       setSales(Array.isArray(allSales) ? allSales : []);
+      setSelectedSaleIds((current) => current.filter((id) => allSales.some((sale) => sale._id === id)));
       setSelectedBookId((current) => result.some((book) => String(book._id) === String(current)) ? current : result[0]?._id || '');
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Could not load books.');
@@ -195,12 +196,11 @@ const BookWiseAudit = () => {
       : [...current, saleId]);
   };
 
-  const toggleFilteredSales = () => {
-    const filteredIds = filteredSales.map((sale) => sale._id);
-    const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedSaleIds.includes(id));
-    setSelectedSaleIds((current) => allSelected
-      ? current.filter((id) => !filteredIds.includes(id))
-      : [...new Set([...current, ...filteredIds])]);
+  const toggleBookSales = (bookSales) => {
+    const ids = new Set(bookSales.map((sale) => sale._id));
+    setSelectedSaleIds((current) => bookSales.every((sale) => current.includes(sale._id))
+      ? current.filter((id) => !ids.has(id))
+      : [...new Set([...current, ...ids])]);
   };
 
   const selectInvoiceRange = () => {
@@ -248,7 +248,7 @@ const BookWiseAudit = () => {
         <div>
           <div className="flex items-center gap-2 text-indigo-700"><BookOpen className="h-5 w-5" /><span className="text-xs font-black uppercase tracking-wider">Sales register</span></div>
           <h1 className="mt-2 text-2xl font-black text-slate-900 sm:text-3xl">Book-wise Audit</h1>
-          <p className="mt-1 text-sm text-slate-500">Create books and review the sales, costs, and profit recorded in each one.</p>
+          <p className="mt-1 text-sm text-slate-500">Create books and review fully paid cash sales and completed installment invoices. Pending invoices appear once payment is complete.</p>
         </div>
         <button type="button" onClick={loadBooks} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"><RefreshCw className="h-4 w-4" /> Refresh</button>
       </header>
@@ -303,16 +303,6 @@ const BookWiseAudit = () => {
                 <button type="button" onClick={selectInvoiceRange} disabled={bulkSaving} className="h-9 rounded-lg border border-indigo-200 bg-white px-4 text-xs font-black text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">Select Range</button>
               </div>
               <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={filteredSales.length > 0 && filteredSales.every((sale) => selectedSaleIds.includes(sale._id))}
-                    onChange={toggleFilteredSales}
-                    disabled={!filteredSales.length || bulkSaving}
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  Select visible ({filteredSales.length})
-                </label>
                 <span className="text-xs font-black text-indigo-700">{selectedSaleIds.length} selected</span>
                 <select
                   value={assignmentBookId}
@@ -337,16 +327,34 @@ const BookWiseAudit = () => {
               </div>
               <div className="max-h-[520px] space-y-4 overflow-y-auto">
                 {salesGroupedByBook.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">No sales found.</p> : salesGroupedByBook.map((group) => (
-                  <section key={group.key} className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60">
-                    <header className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-3 py-2.5 ${group.key === '__unassigned__' ? 'border-amber-200 bg-amber-50' : 'border-indigo-100 bg-indigo-50'}`}>
+                  <details key={group.key} className="group overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60">
+                    <summary className={`sticky top-0 z-10 flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden ${group.key === '__unassigned__' ? 'bg-amber-50' : 'bg-indigo-50'}`}>
                       <div className="flex min-w-0 items-center gap-2">
                         <BookOpen className={`h-4 w-4 shrink-0 ${group.key === '__unassigned__' ? 'text-amber-700' : 'text-indigo-700'}`} />
                         <span className={`truncate text-xs font-black uppercase tracking-wide ${group.key === '__unassigned__' ? 'text-amber-800' : 'text-indigo-800'}`}>{group.name}</span>
                         {group.key === '__unassigned__' && <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[9px] font-black uppercase text-amber-900">Assign first</span>}
                       </div>
-                      <span className="shrink-0 rounded-full bg-white/80 px-2.5 py-1 text-[10px] font-black text-slate-600">{group.sales.length} invoices</span>
-                    </header>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span className="rounded-full bg-white/80 px-2.5 py-1 text-[10px] font-black text-slate-600">{group.sales.length} invoices</span>
+                        <ChevronDown aria-hidden="true" className="h-4 w-4 text-slate-500 transition-transform group-open:rotate-180" />
+                      </span>
+                    </summary>
                     <div className="space-y-2 p-2">
+                      <label className="flex cursor-pointer items-center gap-3 rounded-lg bg-white/80 p-3 text-xs font-bold text-slate-700">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select all matching invoices in ${group.name}`}
+                          checked={group.sales.every((sale) => selectedSaleIds.includes(sale._id))}
+                          ref={(input) => {
+                            if (input) input.indeterminate = group.sales.some((sale) => selectedSaleIds.includes(sale._id))
+                              && !group.sales.every((sale) => selectedSaleIds.includes(sale._id));
+                          }}
+                          onChange={() => toggleBookSales(group.sales)}
+                          disabled={bulkSaving}
+                          className="h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        Select all{saleSearch.trim() ? ' matching' : ''} ({group.sales.length})
+                      </label>
                       {group.sales.map((sale) => {
                         const productNames = sale.items?.length ? sale.items.map((item) => item.product?.name || 'Product').join(', ') : sale.product?.name || 'Product';
                         return <div key={sale._id} className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white p-3">
@@ -372,7 +380,7 @@ const BookWiseAudit = () => {
                         </div>;
                       })}
                     </div>
-                  </section>
+                  </details>
                 ))}
               </div>
             </div>
