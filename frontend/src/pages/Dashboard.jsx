@@ -792,6 +792,7 @@ Agar aap payment already kar chuke hain to is message ko ignore karein ya paymen
 
   const cashDashboardKpis = [
     { name: 'Cash Sales', value: String(cashSalesList.length), icon: ShoppingCart, tone: 'blue', description: 'Sales in selected period' },
+    { name: 'Remaining Cash Recovery', value: money((stats?.sales?.cashPaymentsList || []).filter((payment) => isDateInFilter(payment.paymentDate)).reduce((sum, payment) => sum + Number(payment.amount || 0), 0)), icon: Banknote, tone: 'emerald', description: 'Payments received from Remaining Cash in selected period' },
   ];
   const installmentDashboardKpis = [
     { name: 'Installment Plans', value: String(installmentSalesList.length), icon: Layers, tone: 'blue', description: 'Plans started in selected period' },

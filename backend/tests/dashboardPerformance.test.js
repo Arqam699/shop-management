@@ -9,6 +9,37 @@ const Expense = require('../models/Expense');
 const Installment = require('../models/Installment');
 const { getDashboardStats } = require('../controllers/reportController');
 
+test('remaining cash receipts stay out of installment dashboard recovery', async (t) => {
+  const receipts = [
+    { _id: 'cash', cashSalePayment: true, sale: {}, amount: 100, paymentDate: new Date() },
+    { _id: 'legacy-cash', sale: { paymentType: 'Cash' }, amount: 200, paymentDate: new Date() },
+    { _id: 'installment', sale: { paymentType: 'Installment' }, amount: 300, paymentDate: new Date() },
+    { _id: 'book-cash', cashSalePayment: true, sale: { book: 'book' }, amount: 400 },
+  ];
+  const query = (rows) => ({
+    select() { return this; }, populate() { return this; }, sort() { return this; },
+    limit() { return this; }, lean() { return Promise.resolve(rows); },
+  });
+  const originals = [];
+  const mock = (model, method, implementation) => {
+    originals.push([model, method, model[method]]);
+    model[method] = implementation;
+  };
+  t.after(() => originals.forEach(([model, method, original]) => { model[method] = original; }));
+  for (const model of [Product, Sale, InstallmentPlan, Expense, Installment]) {
+    mock(model, 'find', () => query([]));
+  }
+  mock(Payment, 'find', () => query(receipts));
+  mock(Customer, 'countDocuments', async () => 0);
+  mock(InstallmentPlan, 'countDocuments', async () => 0);
+  const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+  await getDashboardStats({ shopId: 'shop' }, res);
+  assert.equal(res.body.success, true);
+  assert.deepEqual(res.body.data.sales.cashPaymentsList.map((row) => row._id), ['cash', 'legacy-cash']);
+  assert.deepEqual(res.body.data.installments.paymentsList.map((row) => row._id), ['installment']);
+  assert.equal(res.body.data.installments.todayCollectedPayments, 300);
+});
+
 test('dashboard starts independent queries together and returns empty-shop totals', async (t) => {
   const originals = [
     [Product, 'find'], [Customer, 'countDocuments'], [Sale, 'find'],

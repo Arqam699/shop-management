@@ -124,7 +124,7 @@ const getDashboardStats = async (
         },
       })
         .populate('customer', 'fullName mobileNumber')
-        .populate('sale', 'saleId book')
+        .populate('sale', 'saleId book paymentType')
         .populate('installmentPlan', 'planId')
         .populate('installment', 'installmentNumber')
         .sort({
@@ -197,7 +197,10 @@ const getDashboardStats = async (
       .filter((plan) => Boolean(plan.sale?.book))
       .map((plan) => plan._id);
     const activeFinancingList = allFinancingPlans.filter((plan) => !plan.sale?.book);
-    const paymentsList = allPaymentsList.filter((payment) => !payment.sale?.book);
+    const dashboardPayments = allPaymentsList.filter((payment) => !payment.sale?.book);
+    const isCashPayment = (payment) => payment.cashSalePayment === true || payment.sale?.paymentType === 'Cash';
+    const cashPaymentsList = dashboardPayments.filter(isCashPayment);
+    const paymentsList = dashboardPayments.filter((payment) => !isCashPayment(payment));
 
 
     // ========================================================
@@ -1095,6 +1098,7 @@ const getDashboardStats = async (
           totalSalesVal,
 
           salesList,
+          cashPaymentsList,
         },
 
 

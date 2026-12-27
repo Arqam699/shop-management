@@ -2077,6 +2077,26 @@ const updateCashSaleBalance = async (req, res) => {
     sale.finalTotal = roundMoney(receivedAmount + newRemainingBalance);
     sale.totalWithMarkup = sale.finalTotal;
     sale.subtotal = roundMoney(sale.finalTotal + Number(sale.discount || 0));
+    if (sale.items?.length) {
+      const itemDiscounts = sale.items.reduce((sum, item) => sum + Number(item.discount || 0), 0);
+      const weights = sale.items.map((item) => Math.max(0,
+        Number(item.quantity) * Number(item.unitPrice) - Number(item.discount || 0)));
+      const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+      const totalQuantity = sale.items.reduce((sum, item) => sum + Number(item.quantity), 0);
+      const netCents = Math.round((sale.subtotal - itemDiscounts) * 100);
+      let cumulativeWeight = 0;
+      let allocatedCents = 0;
+      sale.items.forEach((item, index) => {
+        cumulativeWeight += totalWeight > 0 ? weights[index] : Number(item.quantity);
+        const cumulativeCents = Math.round(netCents * cumulativeWeight / (totalWeight || totalQuantity));
+        const lineTotal = (cumulativeCents - allocatedCents) / 100 + Number(item.discount || 0);
+        // Keep division precision so quantity * unit price matches the line total.
+        item.unitPrice = lineTotal / Number(item.quantity);
+        allocatedCents = cumulativeCents;
+      });
+      sale.quantity = totalQuantity;
+    }
+    sale.unitPrice = sale.subtotal / Number(sale.quantity);
     sale.paymentStatus = newRemainingBalance === 0 ? 'Paid' : 'Unpaid';
     await sale.save();
 
