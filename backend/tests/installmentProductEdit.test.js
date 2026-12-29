@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Plan = require('../models/InstallmentPlan');
 const Sale = require('../models/Sale');
+const Customer = require('../models/Customer');
 const Product = require('../models/Product');
 const Installment = require('../models/Installment');
 const Payment = require('../models/Payment');
@@ -55,9 +56,12 @@ test('product corrections preserve collections and revise stock, invoice and unp
   let schedule;
   mock(Installment, 'insertMany', async (rows) => { schedule = rows; writes++; });
   mock(Installment, 'updateMany', async () => { writes++; });
+  const customerUpdates = [];
   mock(Payment, 'updateMany', async (filter, update) => {
-    assert.deepEqual(Object.keys(update.$set), ['planRemainingBalanceAfterPayment']);
+    if (update.$set.customer) customerUpdates.push({ model: 'payment', filter, update });
+    else assert.deepEqual(Object.keys(update.$set), ['planRemainingBalanceAfterPayment']);
   });
+  mock(Return, 'updateMany', async (filter, update) => customerUpdates.push({ model: 'return', filter, update }));
   const movements = [];
   mock(StockMovement, 'create', async (row) => { movements.push(row); });
   const response = () => ({ status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } });
@@ -81,4 +85,34 @@ test('product corrections preserve collections and revise stock, invoice and unp
   assert.deepEqual(products.map((product) => product.quantity), [5, 4]);
   assert.deepEqual(movements.map((row) => row.quantity), [1, -1]);
   assert.equal(plan.revisions[0].product, oldId);
+
+  // Correct only the customer after payments and a product revision exist.
+  sale.customer = oldId;
+  plan.customer = oldId;
+  mock(Customer, 'findOne', async (filter) => {
+    assert.deepEqual(filter, { _id: newId, shopId: 'shop' });
+    return null;
+  });
+  const writesBefore = writes;
+  const missing = response();
+  await reviseInstallmentPlan({ shopId: 'shop', params: { id: 'plan' }, body: { duration: 3, customer: newId } }, missing);
+  assert.equal(missing.code, 404);
+  assert.equal(writes, writesBefore);
+  Customer.findOne = async () => ({ _id: newId });
+  const corrected = response();
+  await reviseInstallmentPlan({ shopId: 'shop', params: { id: 'plan' }, body: { duration: 3, customer: newId } }, corrected);
+  assert.equal(corrected.code, 200);
+  assert.equal(sale.customer, newId);
+  assert.equal(plan.customer, newId);
+  assert.equal(plan.remainingBalance, 130);
+  assert.equal(sale.totalWithMarkup, 180);
+  assert.equal(sale.downPayment, 20);
+  assert.equal(schedule.reduce((sum, row) => sum + row.paidAmount, 0), 30);
+  assert.equal(plan.revisions.at(-1).customer, oldId);
+  assert.equal(customerUpdates.length, 2);
+  for (const update of customerUpdates) {
+    assert.deepEqual(update.filter, { shopId: 'shop', sale: 'sale' });
+    assert.deepEqual(update.update, { $set: { customer: newId } });
+  }
+  assert.deepEqual(products.map((product) => product.quantity), [5, 4]);
 });

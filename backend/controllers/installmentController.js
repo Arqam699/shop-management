@@ -6,6 +6,8 @@ const {
 const Installment = require('../models/Installment');
 const Payment = require('../models/Payment');
 const Sale = require('../models/Sale');
+const Customer = require('../models/Customer');
+const mongoose = require('mongoose');
 const Return = require('../models/Return');
 const StockMovement = require('../models/StockMovement');
 const prepareInstallmentProducts = require('../utils/prepareInstallmentProducts');
@@ -1885,6 +1887,18 @@ const reviseInstallmentPlan = async (req, res) => {
 
     const sale = await Sale.findOne({ _id: plan.sale, shopId, paymentType: 'Installment' });
     if (!sale) return res.status(404).json({ message: 'Related installment sale was not found.' });
+    const previousCustomer = sale.customer;
+    let revisedCustomer = previousCustomer;
+    if (req.body.customer !== undefined) {
+      const customerId = String(req.body.customer || '').trim();
+      if (!mongoose.Types.ObjectId.isValid(customerId)) {
+        return res.status(400).json({ message: 'Select a valid customer for this installment sale.' });
+      }
+      const customer = await Customer.findOne({ _id: customerId, shopId });
+      if (!customer) return res.status(404).json({ message: 'Customer not found in this shop.' });
+      revisedCustomer = customer._id;
+    }
+    const customerChanged = String(revisedCustomer) !== String(previousCustomer);
     const previousSaleDate = sale.saleDate ? new Date(sale.saleDate) : null;
     let saleDateShiftMs = 0;
     if (req.body.saleDate !== undefined) {
@@ -2055,6 +2069,7 @@ const reviseInstallmentPlan = async (req, res) => {
 
     const previousDuration = Number(plan.selectedDuration || plan.duration || 0);
     const changeSummary = [];
+    if (customerChanged) changeSummary.push(`Customer corrected: ${previousCustomer} → ${revisedCustomer}`);
     if (productEdit) changeSummary.push(`Invoice products updated; base total: ${oldPriceBeforeMarkup} → ${priceBeforeMarkup}`);
     if (newDuration !== previousDuration) {
       changeSummary.push(`Duration: ${previousDuration} → ${newDuration} months`);
@@ -2070,6 +2085,7 @@ const reviseInstallmentPlan = async (req, res) => {
     }
 
     const priorRevision = {
+      customer: previousCustomer,
       product: sale.product,
       items: sale.items?.map((item) => item.toObject?.() || { ...item }),
       quantity: sale.quantity,
@@ -2140,6 +2156,8 @@ const reviseInstallmentPlan = async (req, res) => {
     await Installment.deleteMany({ shopId, installmentPlan: plan._id, revisionNumber: nextRevision });
     await Installment.insertMany(newInstallments);
 
+    sale.customer = revisedCustomer;
+    plan.customer = revisedCustomer;
     plan.revisions.push(priorRevision);
     plan.revisionNumber = nextRevision;
     plan.lastRevisionChange = newDuration > oldDuration
@@ -2197,6 +2215,11 @@ const reviseInstallmentPlan = async (req, res) => {
       { shopId, installmentPlan: plan._id },
       { $set: { planRemainingBalanceAfterPayment: newRemainingBalance } }
     );
+    if (customerChanged) {
+      // Include historical receipts without a plan link, scoped to this invoice.
+      await Payment.updateMany({ shopId, sale: sale._id }, { $set: { customer: revisedCustomer } });
+      await Return.updateMany({ shopId, sale: sale._id }, { $set: { customer: revisedCustomer } });
+    }
 
     await Installment.updateMany(
       { shopId, installmentPlan: plan._id, ...revisionFilter(currentRevision), isArchived: { $ne: true } },

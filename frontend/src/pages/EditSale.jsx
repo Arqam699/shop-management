@@ -31,6 +31,9 @@ const EditSale = () => {
 
   const [products, setProducts] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [customerDetails, setCustomerDetails] = useState(null);
+  const [loadingCustomerDetails, setLoadingCustomerDetails] = useState(false);
   const [cashItems, setCashItems] = useState([]);
   const [installmentPlan, setInstallmentPlan] = useState(null);
   const [hasInstallmentPaymentHistory, setHasInstallmentPaymentHistory] = useState(false);
@@ -140,6 +143,19 @@ const EditSale = () => {
     loadData();
   }, [id]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setCustomerDetails(null);
+    if (!formData.customerRef) { setLoadingCustomerDetails(false); return; }
+    setLoadingCustomerDetails(true);
+    api.get(`/customers/${formData.customerRef}`).then((response) => {
+      if (!cancelled) setCustomerDetails(response.data?.data || null);
+    }).catch(() => {
+      if (!cancelled) toast.error('Could not load full customer details.');
+    }).finally(() => { if (!cancelled) setLoadingCustomerDetails(false); });
+    return () => { cancelled = true; };
+  }, [formData.customerRef]);
+
   // =====================================================
   // FORM HANDLERS
   // =====================================================
@@ -157,7 +173,16 @@ const EditSale = () => {
       customerName: selected?.fullName || '',
       customerId: selected?.customerId || '',
     }));
+    setCustomerSearch('');
   };
+
+  const selectedCustomer = (String(customerDetails?._id) === String(formData.customerRef) ? customerDetails : null)
+    || customers.find((customer) => String(customer._id) === String(formData.customerRef));
+  const normalizeCustomerSearch = (value) => String(value || '').toLowerCase().replace(/[\s-]+/g, '');
+  const matchingCustomers = customerSearch.trim() ? customers.filter((customer) => [
+    customer.customerId, customer.fullName, customer.fatherName, customer.mobileNumber,
+    customer.alternateMobileNumber, customer.cnic, customer.address, customer.city,
+  ].some((value) => normalizeCustomerSearch(value).includes(normalizeCustomerSearch(customerSearch)))) : [];
 
   const handleProductChange = (e) => {
     const prodId = e.target.value;
@@ -241,6 +266,12 @@ const EditSale = () => {
     setErrorMsg('');
     setIsSaving(true);
 
+    if (formData.paymentType === 'Installment' && !formData.customerRef) {
+      setErrorMsg('Select a customer for this installment sale.');
+      setIsSaving(false);
+      return;
+    }
+
     if (cashItems.length === 0) {
       setErrorMsg('Add at least one product to this sale.');
       setIsSaving(false);
@@ -277,6 +308,7 @@ const EditSale = () => {
         const response = await api.put(`/api/installments/${installmentPlan._id}/revise`, {
           duration,
           saleDate,
+          customer: formData.customerRef,
           markupPercentage: Number(formData.markupPercentage || 0),
           items: cashItems.map((item) => ({
             product: item.product,
@@ -450,53 +482,64 @@ const EditSale = () => {
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-7 shadow-sm space-y-5">
 
-            {/* Customer Information Box */}
-            {formData.paymentType === 'Cash' ? (
-              <div className="grid gap-4 rounded-2xl border border-blue-500/15 bg-blue-500/5 p-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="saleDate" className="mb-2 block text-[10px] font-black uppercase tracking-wider text-slate-500">Sale date</label>
-                  <DateInput id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500" />
+            {/* Search and verify the customer before changing the invoice. */}
+            <div className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
+              <label htmlFor="edit-customer-search" className="block text-xs font-black text-slate-700">Search customer by name, ID, CNIC, phone or address</label>
+              <input id="edit-customer-search" type="search" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }} placeholder="Type to find the correct customer..." className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500" />
+              {customerSearch.trim() && (
+                <div className="max-h-72 space-y-2 overflow-y-auto" aria-label="Customer search results">
+                  <p role="status" className="text-xs text-slate-500">{matchingCustomers.length} customer(s) found</p>
+                  {matchingCustomers.map((customer) => (
+                    <button key={customer._id} type="button" onClick={() => handleCustomerChange({ target: { value: String(customer._id) } })} className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-blue-500 focus-visible:outline-blue-500">
+                      <p className="text-sm font-black text-slate-900">{customer.fullName} <span className="text-xs text-blue-700">{customer.customerId}</span></p>
+                      <p className="mt-1 text-xs text-slate-600">Father: {customer.fatherName || '?'} ? CNIC: {customer.cnic || '?'}</p>
+                      <p className="mt-1 text-xs text-slate-600">Phone: {customer.mobileNumber || '?'} ? City: {customer.city || '?'}</p>
+                      <p className="mt-1 break-words text-xs text-slate-500">{customer.address || 'Address unavailable'}</p>
+                    </button>
+                  ))}
                 </div>
-                <div>
-                  <label className="mb-2 block text-[10px] font-black uppercase tracking-wider text-slate-500">Customer (Optional)</label>
-                  <div className="flex gap-2">
-                    <select value={formData.customerRef} onChange={handleCustomerChange} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500">
-                      <option value="">No customer / Walk-in</option>
-                      {customers.map((customer) => <option key={customer._id} value={customer._id}>{customer.customerId || 'No ID'} — {customer.fullName || 'Unnamed'}{customer.mobileNumber ? ` — ${customer.mobileNumber}` : ''}</option>)}
-                    </select>
-                    {formData.customerRef && <button type="button" onClick={() => handleCustomerChange({ target: { value: '' } })} className="rounded-xl border border-rose-200 px-3 text-xs font-bold text-rose-600 hover:bg-rose-50">Remove</button>}
-                  </div>
-                </div>
-              </div>
-            ) : (
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-500/5 via-violet-500/5 to-transparent border border-blue-500/15 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-                  <User className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-black tracking-wider text-slate-400 block">
-                    Customer Tied To Invoice
-                  </span>
-                  <p className="text-sm font-black text-slate-900 mt-0.5">
-                    {formData.customerName || 'Walk-in Customer'}
-                  </p>
-                </div>
-              </div>
-
-              {formData.customerId && (
-                <span className="px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-700 text-xs font-black">
-                  ID: {formData.customerId}
-                </span>
               )}
+              {selectedCustomer ? (
+                <div className="rounded-xl border border-blue-100 bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-black text-blue-900">Selected: {selectedCustomer.fullName}</h3>
+                    {formData.paymentType === 'Cash' && <button type="button" onClick={() => handleCustomerChange({ target: { value: '' } })} className="text-xs font-bold text-rose-600">Remove customer</button>}
+                  </div>
+                  <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {[
+                      ['Customer ID', selectedCustomer.customerId], ['Father name', selectedCustomer.fatherName],
+                      ['CNIC', selectedCustomer.cnic], ['Mobile', selectedCustomer.mobileNumber],
+                      ['Alternate mobile', selectedCustomer.alternateMobileNumber], ['City', selectedCustomer.city],
+                      ['Address', selectedCustomer.address], ['Working address', selectedCustomer.workingAddress],
+                      ['Occupation', selectedCustomer.occupation], ['Email', selectedCustomer.email],
+                      ['Referred by', selectedCustomer.referredBy], ['Notes', selectedCustomer.notes],
+                    ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-[10px] font-bold uppercase text-slate-400">{label}</dt><dd className="mt-1 break-words text-xs font-semibold text-slate-800">{value || '?'}</dd></div>)}
+                  </dl>
+                  {selectedCustomer.isDefaulter && <p className="mt-3 text-xs font-bold text-rose-600">Marked defaulter: {selectedCustomer.defaulterReason || 'Yes'}</p>}
+                  {[selectedCustomer.guarantor1, selectedCustomer.guarantor2].map((person, index) => person?.name && (
+                    <div key={index} className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                      <p className="font-black text-slate-800">Zamanatdaar {index + 1}: {person.name}</p>
+                      <p className="mt-1">Father: {person.fatherName || '?'} ? CNIC: {person.cnic || '?'}</p>
+                      <p className="mt-1">Phone: {person.mobileNumber || '?'} ? Relation: {person.relation || '?'}</p>
+                      <p className="mt-1">Occupation: {person.occupation || '?'} ? City: {person.city || '?'}</p>
+                      <p className="mt-1 break-words">Address: {person.address || '?'}</p>
+                      <p className="mt-1 break-words">Working address: {person.workingAddress || '?'}</p>
+                    </div>
+                  ))}
+                  {loadingCustomerDetails && <p role="status" className="mt-3 text-xs text-slate-500">Loading full customer details...</p>}
+                </div>
+              ) : <p className="text-xs text-slate-500">{formData.paymentType === 'Cash' ? 'No customer selected / Walk-in' : 'Search and select a customer for this invoice.'}</p>}
             </div>
-            )}
+            {formData.paymentType === 'Cash' && <div>
+              <label htmlFor="saleDate" className="mb-2 block text-xs font-bold text-slate-500">Sale date</label>
+              <DateInput id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 px-3 sm:max-w-xs" />
+            </div>}
 
             {hasInstallmentPaymentHistory && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
                 <p className="text-xs font-black text-amber-900">Payments already received</p>
                 <p className="mt-1 text-xs font-semibold leading-relaxed text-amber-800">
-                  Change the products below. Received payments will be credited against the revised deal, and the remaining installments will be recalculated.
+                  You can correct the customer or products. Existing receipts follow this invoice to the selected customer; received amounts stay credited against the deal.
                 </p>
 
               </div>
