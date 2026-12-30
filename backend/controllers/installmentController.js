@@ -11,6 +11,9 @@ const mongoose = require('mongoose');
 const Return = require('../models/Return');
 const StockMovement = require('../models/StockMovement');
 const prepareInstallmentProducts = require('../utils/prepareInstallmentProducts');
+const prepareInitialPaymentRevision = require('../utils/prepareInitialPaymentRevision');
+const revisedUnpaidSchedule = require('../utils/revisedUnpaidSchedule');
+const Book = require('../models/Book');
 
 // ============================================================
 // PAYMENT ID
@@ -1887,6 +1890,16 @@ const reviseInstallmentPlan = async (req, res) => {
 
     const sale = await Sale.findOne({ _id: plan.sale, shopId, paymentType: 'Installment' });
     if (!sale) return res.status(404).json({ message: 'Related installment sale was not found.' });
+    const previousInvoiceNumber = sale.saleId;
+    const requestedInvoiceNumber = req.body.invoiceNumber === undefined
+      ? previousInvoiceNumber
+      : String(req.body.invoiceNumber || '').trim();
+    if (!requestedInvoiceNumber || requestedInvoiceNumber.length > 100) {
+      return res.status(400).json({ message: 'Enter an invoice number up to 100 characters.' });
+    }
+    if (await Sale.exists({ shopId, saleId: requestedInvoiceNumber, _id: { $ne: sale._id } })) {
+      return res.status(409).json({ message: 'Invoice number already exists in this shop.' });
+    }
     const previousCustomer = sale.customer;
     let revisedCustomer = previousCustomer;
     if (req.body.customer !== undefined) {
@@ -1899,6 +1912,15 @@ const reviseInstallmentPlan = async (req, res) => {
       revisedCustomer = customer._id;
     }
     const customerChanged = String(revisedCustomer) !== String(previousCustomer);
+    let revisedBook = sale.book;
+    if (req.body.bookId !== undefined) {
+      if (req.body.bookId) {
+        if (!mongoose.Types.ObjectId.isValid(req.body.bookId) || !await Book.exists({ _id: req.body.bookId, shopId })) {
+          return res.status(400).json({ message: 'Select a valid book from this shop.' });
+        }
+        revisedBook = req.body.bookId;
+      } else revisedBook = null;
+    }
     const previousSaleDate = sale.saleDate ? new Date(sale.saleDate) : null;
     let saleDateShiftMs = 0;
     if (req.body.saleDate !== undefined) {
@@ -1922,8 +1944,9 @@ const reviseInstallmentPlan = async (req, res) => {
       ...revisionFilter(currentRevision),
       isArchived: { $ne: true },
     }).sort({ installmentNumber: 1 });
-    const oldTotals = calculateInstallmentTotals(oldInstallments);
-    const downPayment = roundMoney(plan.downPayment || 0);
+    const initialEdit = prepareInitialPaymentRevision(plan, oldInstallments, req.body);
+    const oldTotals = calculateInstallmentTotals(initialEdit.rows);
+    const downPayment = initialEdit.downPayment;
     const downPaymentFirst = plan.treatDownPaymentAsFirstInstallment === true && downPayment > 0;
     const oldBalanceReduction = roundMoney(plan.balanceReduction || 0);
     const collectedTotal = roundMoney(
@@ -1931,7 +1954,7 @@ const reviseInstallmentPlan = async (req, res) => {
     );
 
     const oldPriceBeforeMarkup = roundMoney(sale.finalTotal || 0);
-    const oldMarkupBase = downPaymentFirst ? Math.max(0, oldPriceBeforeMarkup - downPayment) : oldPriceBeforeMarkup;
+    const oldMarkupBase = downPaymentFirst ? Math.max(0, oldPriceBeforeMarkup - Number(plan.downPayment || 0)) : oldPriceBeforeMarkup;
     const productEdit = req.body.items === undefined ? null : await prepareInstallmentProducts(sale, req.body.items, shopId);
     const priceBeforeMarkup = productEdit ? productEdit.fields.finalTotal : oldPriceBeforeMarkup;
     if (priceBeforeMarkup < downPayment) {
@@ -1959,7 +1982,12 @@ const reviseInstallmentPlan = async (req, res) => {
     if (!Number.isFinite(requestedDiscountAmount) || requestedDiscountAmount < 0) {
       return res.status(400).json({ message: 'Plan discount must be a valid amount of zero or more.' });
     }
-    const balanceDiscount = roundMoney(Number(plan.balanceDiscount || 0) + requestedDiscountAmount);
+    const balanceDiscount = req.body.totalBalanceDiscount === undefined
+      ? roundMoney(Number(plan.balanceDiscount || 0) + requestedDiscountAmount)
+      : roundMoney(req.body.totalBalanceDiscount);
+    if (!Number.isFinite(balanceDiscount) || balanceDiscount < 0) {
+      return res.status(400).json({ message: 'Total plan discount must be zero or more.' });
+    }
     if (collectedTotal + balanceDiscount > newTotalAmount) {
       return res.status(400).json({
         message: `Payments and discount (${roundMoney(collectedTotal + balanceDiscount)}) exceed the revised deal amount (${newTotalAmount}).`,
@@ -1980,9 +2008,15 @@ const reviseInstallmentPlan = async (req, res) => {
     const baseFirstDueDate = firstUnpaidOldMonthly?.dueDate || (lastOldMonthly?.dueDate
       ? addMonthsClamped(lastOldMonthly.dueDate, 1)
       : plan.firstDueDate || sale.saleDate || now);
-    const firstMonthlyDueDate = new Date(new Date(baseFirstDueDate).getTime() + saleDateShiftMs);
+    let firstMonthlyDueDate = new Date(new Date(baseFirstDueDate).getTime() + saleDateShiftMs);
+    if (req.body.firstDueDate !== undefined) {
+      firstMonthlyDueDate = new Date(req.body.firstDueDate);
+      if (!req.body.firstDueDate || Number.isNaN(firstMonthlyDueDate.getTime())) {
+        return res.status(400).json({ message: 'Enter a valid first unpaid installment due date.' });
+      }
+    }
     const newRemainingBalance = roundMoney(newTotalAmount - collectedTotal - balanceDiscount);
-    const schedule = oldInstallments
+    const schedule = initialEdit.rows
       .filter((item) => item.isRevisionCredit !== true && Number(item.paidAmount || 0) > 0.005)
       .map((item) => {
         const paidAmount = roundMoney(item.paidAmount || 0);
@@ -2026,6 +2060,10 @@ const reviseInstallmentPlan = async (req, res) => {
     // duration slots are recalculated into new unpaid installments.
     let monthlyCount = Math.max(0, newDuration - schedule.filter((item) => !item.isRevisionCredit).length);
     if (newRemainingBalance > 0.005 && monthlyCount === 0) monthlyCount = 1;
+    if (newRemainingBalance <= 0.005) monthlyCount = 0;
+    const customSchedule = req.body.unpaidSchedule === undefined ? null
+      : revisedUnpaidSchedule(req.body.unpaidSchedule, monthlyCount, newRemainingBalance);
+    if (customSchedule?.length) firstMonthlyDueDate = customSchedule[0].dueDate;
     const monthlyAmount = monthlyCount > 0
       ? roundMoney(newRemainingBalance / monthlyCount)
       : 0;
@@ -2046,11 +2084,11 @@ const reviseInstallmentPlan = async (req, res) => {
       return number;
     };
     for (let index = 0; index < monthlyCount; index += 1) {
-      const amount = index === monthlyCount - 1
+      const amount = customSchedule ? customSchedule[index].amount : index === monthlyCount - 1
         ? roundMoney(newRemainingBalance - allocated)
         : monthlyAmount;
       allocated = roundMoney(allocated + amount);
-      const dueDate = addMonthsClamped(firstMonthlyDueDate, index);
+      const dueDate = customSchedule ? customSchedule[index].dueDate : addMonthsClamped(firstMonthlyDueDate, index);
       schedule.push({
         installmentNumber: nextAvailableInstallmentNumber(),
         amount,
@@ -2069,6 +2107,11 @@ const reviseInstallmentPlan = async (req, res) => {
 
     const previousDuration = Number(plan.selectedDuration || plan.duration || 0);
     const changeSummary = [];
+    if (Number(plan.downPayment || 0) !== downPayment) changeSummary.push(`Down payment: ${plan.downPayment || 0} → ${downPayment}`);
+    if (Number(plan.initialInstallmentPaidAmount || 0) !== initialEdit.initialAmount) changeSummary.push(`Initial installment payment: ${plan.initialInstallmentPaidAmount || 0} → ${initialEdit.initialAmount}`);
+    if (Number(plan.balanceDiscount || 0) !== balanceDiscount) changeSummary.push(`Total plan discount: ${plan.balanceDiscount || 0} → ${balanceDiscount}`);
+    if (req.body.firstDueDate !== undefined || customSchedule) changeSummary.push('Unpaid installment dates/amounts updated');
+    if (String(sale.book || '') !== String(revisedBook || '')) changeSummary.push(`Book: ${sale.book || 'Unassigned'} → ${revisedBook || 'Unassigned'}`);
     if (customerChanged) changeSummary.push(`Customer corrected: ${previousCustomer} → ${revisedCustomer}`);
     if (productEdit) changeSummary.push(`Invoice products updated; base total: ${oldPriceBeforeMarkup} → ${priceBeforeMarkup}`);
     if (newDuration !== previousDuration) {
@@ -2085,6 +2128,9 @@ const reviseInstallmentPlan = async (req, res) => {
     }
 
     const priorRevision = {
+      book: sale.book,
+      initialInstallmentPaidAmount: plan.initialInstallmentPaidAmount,
+      initialPaymentDate: plan.initialPaymentDate,
       customer: previousCustomer,
       product: sale.product,
       items: sale.items?.map((item) => item.toObject?.() || { ...item }),
@@ -2137,9 +2183,9 @@ const reviseInstallmentPlan = async (req, res) => {
         paidDate: installment.paidDate,
       };
     });
-    const revisedInvoiceRemainingInstallmentCount = newInstallments.filter((installment) =>
-      Number(installment.remainingAmount || 0) > 0.005 && !['Paid', 'Settled'].includes(installment.status)
-    ).length;
+    // The Urdu statement count follows the current contract duration minus
+    // the initial installment. Payments do not change this stored snapshot.
+    const invoiceStatementInstallmentCount = Math.max(0, newDuration - 1);
     const revisedScheduledInstallmentCount = schedule.filter((installment) => !installment.isRevisionCredit).length;
     if (productEdit) {
       for (const { product, delta } of productEdit.stockChanges) {
@@ -2156,14 +2202,21 @@ const reviseInstallmentPlan = async (req, res) => {
     await Installment.deleteMany({ shopId, installmentPlan: plan._id, revisionNumber: nextRevision });
     await Installment.insertMany(newInstallments);
 
+    sale.saleId = requestedInvoiceNumber;
     sale.customer = revisedCustomer;
+    sale.book = revisedBook;
+    sale.downPayment = downPayment;
+    sale.initialInstallmentPaidAmount = initialEdit.initialAmount;
+    plan.downPayment = downPayment;
+    plan.initialInstallmentPaidAmount = initialEdit.initialAmount;
+    plan.initialPaymentDate = initialEdit.initialPaymentDate;
     plan.customer = revisedCustomer;
     plan.revisions.push(priorRevision);
     plan.revisionNumber = nextRevision;
     plan.lastRevisionChange = newDuration > oldDuration
       ? 'Increase'
       : newDuration < oldDuration ? 'Decrease' : 'Same';
-    plan.lastRevisionChangedTerms = lastRevisionChangedTerms;
+    plan.lastRevisionChangedTerms = lastRevisionChangedTerms || changeSummary.length > 0;
     plan.selectedDuration = newDuration;
     plan.duration = revisedScheduledInstallmentCount;
     plan.totalAmount = newTotalAmount;
@@ -2174,19 +2227,16 @@ const reviseInstallmentPlan = async (req, res) => {
     plan.firstDueDate = firstMonthlyDueDate;
     plan.invoiceSnapshot = {
       selectedDuration: newDuration,
-      duration: revisedScheduledInstallmentCount,
-      remainingInstallmentCount: revisedInvoiceRemainingInstallmentCount,
+      duration: invoiceStatementInstallmentCount,
+      remainingInstallmentCount: invoiceStatementInstallmentCount,
       remainingInstallmentCountFrozen: true,
       downPayment,
       treatDownPaymentAsFirstInstallment: plan.treatDownPaymentAsFirstInstallment,
-      // Invoice shows the current balance after this revision, while the
-      // original down payment and first-payment figures remain immutable.
+      // Initial-payment corrections are recorded in the prior revision.
       financedAmount: newRemainingBalance,
       revisionDiscountAmount: requestedDiscountAmount,
       initialPaymentType: plan.invoiceSnapshot?.initialPaymentType || plan.initialPaymentType || 'None',
-      initialInstallmentPaidAmount: Number(
-        plan.invoiceSnapshot?.initialInstallmentPaidAmount ?? plan.initialInstallmentPaidAmount ?? 0
-      ),
+      initialInstallmentPaidAmount: initialEdit.initialAmount,
       initialPaymentCountsAsFirstInstallment: Boolean(
         plan.invoiceSnapshot?.initialPaymentCountsAsFirstInstallment ?? plan.initialPaymentCountsAsFirstInstallment
       ),
@@ -2207,6 +2257,9 @@ const reviseInstallmentPlan = async (req, res) => {
     sale.installmentScheduleSnapshot = schedule.filter((installment) => !installment.isRevisionCredit)
       .map(({ installmentNumber, amount, dueDate }) => ({ installmentNumber, amount, dueDate }));
     await sale.save();
+    if (previousInvoiceNumber !== sale.saleId) {
+      await StockMovement.updateMany({ shopId, reference: previousInvoiceNumber }, { $set: { reference: sale.saleId } });
+    }
 
     // Keep the overall balance shown on any previously issued receipt aligned
     // with the newly revised contract. Payment amounts, dates and installment
@@ -2243,8 +2296,8 @@ const reviseInstallmentPlan = async (req, res) => {
       data: { plan: updatedPlan, installments: updatedInstallments },
     });
   } catch (error) {
-    console.error('REVISE INSTALLMENT PLAN ERROR:', error);
     if (error.statusCode === 400) return res.status(400).json({ message: error.message });
+    console.error('REVISE INSTALLMENT PLAN ERROR:', error);
     return res.status(500).json({ message: 'Failed to revise installment plan.', error: error.message });
   }
 };

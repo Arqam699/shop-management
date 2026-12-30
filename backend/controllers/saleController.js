@@ -1190,6 +1190,7 @@ const createSale = async (req, res) => {
     const remainingInstallmentCount = futureSchedule.filter((item) =>
       Number(item.amount || 0) - (initialPaidByInstallment.get(Number(item.installmentNumber)) || 0) > 0.005
     ).length;
+    const invoiceStatementInstallmentCount = Math.max(0, Number(selectedDuration) - 1);
     const remainingAfterInitialPayment = Math.max(0, roundMoney(financedAmount - initialInstallmentPayment));
 
     // ========================================================
@@ -1468,7 +1469,13 @@ const createSale = async (req, res) => {
             selectedDuration,
 
           duration:
-            remainingInstallmentCount,
+            invoiceStatementInstallmentCount,
+
+          remainingInstallmentCount:
+            invoiceStatementInstallmentCount,
+
+          remainingInstallmentCountFrozen:
+            true,
 
           downPayment:
             dPayment,
@@ -1710,6 +1717,26 @@ const createSale = async (req, res) => {
 // GET ALL SALES
 // ============================================================
 
+const checkInvoiceNumberAvailability = async (req, res) => {
+  try {
+    const invoiceNumber = String(req.query.invoiceNumber || '').trim();
+    const excludeSaleId = String(req.query.excludeSaleId || '').trim();
+    if (!invoiceNumber || invoiceNumber.length > 100) {
+      return res.status(400).json({ success: false, message: 'Enter an invoice number up to 100 characters.' });
+    }
+    if (excludeSaleId && !mongoose.Types.ObjectId.isValid(excludeSaleId)) {
+      return res.status(400).json({ success: false, message: 'Invalid sale reference.' });
+    }
+    const filter = { shopId: req.shopId, saleId: invoiceNumber };
+    if (excludeSaleId) filter._id = { $ne: excludeSaleId };
+    const available = !(await Sale.exists(filter));
+    return res.status(200).json({ success: true, available });
+  } catch (error) {
+    console.error('Invoice number availability check failed:', error);
+    return res.status(500).json({ success: false, message: 'Could not check invoice number availability.' });
+  }
+};
+
 const getSales = async (req, res) => {
   try {
     const shopId =
@@ -1913,17 +1940,23 @@ const getSaleById = async (req, res) => {
             installmentNumber: 1
           });
 
-      // Repair revised invoices created before the frozen balance/count
-      // snapshot was persisted reliably. Do this once so later collections
-      // do not keep changing the invoice's printed balance or Urdu count.
-      if (Number(plan.revisionNumber || 0) > 0 && Number(plan.balanceDiscount || 0) > 0) {
+      // Restore the original invoice statement count from the first saved
+      // revision if an older edit already replaced the live snapshot count.
+      if (Number(plan.revisionNumber || 0) > 0) {
         const snapshot = plan.invoiceSnapshot?.toObject?.() || plan.invoiceSnapshot || {};
+        const statementDuration = Number(snapshot.selectedDuration || plan.selectedDuration || 0);
+        const currentStatementCount = statementDuration > 0 ? Math.max(0, statementDuration - 1) : null;
         let snapshotChanged = false;
         if (Number(snapshot.financedAmount || 0) <= 0 && Number(plan.remainingBalance || 0) > 0) {
           snapshot.financedAmount = Number(plan.remainingBalance || 0);
           snapshotChanged = true;
         }
-        if (snapshot.remainingInstallmentCountFrozen !== true) {
+        if (currentStatementCount !== null && Number(snapshot.remainingInstallmentCount) !== currentStatementCount) {
+          snapshot.remainingInstallmentCount = currentStatementCount;
+          snapshot.duration = currentStatementCount;
+          snapshot.remainingInstallmentCountFrozen = true;
+          snapshotChanged = true;
+        } else if (snapshot.remainingInstallmentCountFrozen !== true && Number(plan.balanceDiscount || 0) > 0) {
           snapshot.remainingInstallmentCount = installments.filter((installment) => {
             const unpaid = Number(installment.remainingAmount || 0) > 0.005 && !['Paid', 'Settled'].includes(installment.status);
             const clearedByDiscount = Number(installment.balanceDiscountAmount || 0) > 0.005 ||
@@ -2232,9 +2265,18 @@ const updateSale = async (req, res) => {
       });
     }
 
-    // An edit creates a newly numbered version of this invoice. Payment
-    // collection does not go through this handler and must keep the current ID.
-    sale.saleId = await generateLatestSaleID(shopId);
+    const previousInvoiceNumber = sale.saleId;
+    const requestedInvoiceNumber = typeof req.body.invoiceNumber === 'string'
+      ? req.body.invoiceNumber.trim()
+      : await generateLatestSaleID(shopId);
+    if (!requestedInvoiceNumber || requestedInvoiceNumber.length > 100) {
+      return res.status(400).json({ message: 'Enter an invoice number up to 100 characters.' });
+    }
+    const duplicateInvoice = await Sale.exists({ shopId, saleId: requestedInvoiceNumber, _id: { $ne: sale._id } });
+    if (duplicateInvoice) {
+      return res.status(409).json({ message: 'Invoice number already exists in this shop.' });
+    }
+    sale.saleId = requestedInvoiceNumber;
 
     const {
       customer =
@@ -2912,6 +2954,9 @@ const updateSale = async (req, res) => {
         [];
 
       await sale.save();
+      if (previousInvoiceNumber !== sale.saleId) {
+        await StockMovement.updateMany({ shopId, reference: previousInvoiceNumber }, { $set: { reference: sale.saleId } });
+      }
 
       return res.json({
         success: true,
@@ -3385,6 +3430,9 @@ const updateSale = async (req, res) => {
     sale.saleDate = updatedSaleDate;
 
     await sale.save();
+    if (previousInvoiceNumber !== sale.saleId) {
+      await StockMovement.updateMany({ shopId, reference: previousInvoiceNumber }, { $set: { reference: sale.saleId } });
+    }
 
     // ========================================================
     // NEW PLAN
@@ -4454,6 +4502,7 @@ const exchangeSaleProduct = async (
 // ============================================================
 
 module.exports = {
+  checkInvoiceNumberAvailability,
   getSales,
   getSaleById,
   receiveCashSalePayment,

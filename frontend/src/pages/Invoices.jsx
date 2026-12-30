@@ -29,6 +29,7 @@ import {
   User,
   Package,
   CreditCard,
+  Banknote,
   CircleDollarSign,
   ArrowRight,
   ShieldCheck,
@@ -42,6 +43,7 @@ const Invoices = () => {
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [invoiceTypeFilter, setInvoiceTypeFilter] = useState('Installment');
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [page, setPage] = useState(1);
@@ -83,6 +85,7 @@ const Invoices = () => {
     setPage(1);
   }, [
     debouncedSearchTerm,
+    invoiceTypeFilter,
     filterPreset,
     customStartDate,
     customEndDate,
@@ -231,6 +234,14 @@ const Invoices = () => {
       customEndDate,
     ]
   );
+
+  const cashInvoiceCount = filteredInvoices.filter((invoice) => invoice.paymentType !== 'Installment').length;
+  const installmentInvoiceCount = filteredInvoices.filter((invoice) => invoice.paymentType === 'Installment').length;
+  const visibleInvoices = invoiceTypeFilter === 'All'
+    ? filteredInvoices
+    : filteredInvoices.filter((invoice) => invoiceTypeFilter === 'Installment'
+      ? invoice.paymentType === 'Installment'
+      : invoice.paymentType !== 'Installment');
 
   const totalInvoicedVal = filteredInvoices.reduce(
     (sum, inv) => sum + Math.max(0, Number(inv.paymentType === 'Installment' ? inv.totalWithMarkup || inv.finalTotal || inv.totalAmount || 0 : inv.finalTotal || inv.totalAmount || 0) - Number(inv.paymentType === 'Installment' ? inv.installmentPlanBalanceDiscount || 0 : 0)),
@@ -559,7 +570,7 @@ const Invoices = () => {
                 Filtered Invoices
               </p>
               <p className="mt-1.5 text-lg sm:text-xl font-black tracking-tight text-slate-900">
-                {filteredInvoices.length} Slips
+                {visibleInvoices.length} Slips
               </p>
               <p className="mt-1 text-xs font-semibold text-slate-400">
                 Invoices in date range
@@ -650,6 +661,21 @@ const Invoices = () => {
         </div>
       </section>
 
+      <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm" aria-label="Invoice type filter">
+        {[
+          { id: 'Cash', label: 'Cash invoices', count: cashInvoiceCount, Icon: Banknote, activeClass: 'bg-emerald-600 text-white shadow-emerald-900/10' },
+          { id: 'Installment', label: 'Installment invoices', count: installmentInvoiceCount, Icon: CreditCard, activeClass: 'bg-indigo-600 text-white shadow-indigo-900/10' },
+          { id: 'All', label: 'All invoices', count: filteredInvoices.length, Icon: Receipt, activeClass: 'bg-slate-900 text-white shadow-slate-900/10' },
+        ].map(({ id: type, label, count, Icon, activeClass }) => (
+          <button key={type} type="button" onClick={() => setInvoiceTypeFilter(type)} aria-pressed={invoiceTypeFilter === type}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-black transition ${invoiceTypeFilter === type ? `${activeClass} shadow-md` : 'text-slate-600 hover:bg-slate-100'}`}>
+            <Icon className="h-4 w-4" />
+            <span>{label}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] ${invoiceTypeFilter === type ? 'bg-white/20' : 'bg-slate-100 text-slate-500'}`}>{count}</span>
+          </button>
+        ))}
+      </section>
+
       {/* =====================================================
           INVOICES LEDGER TABLE
       ====================================================== */}
@@ -663,14 +689,14 @@ const Invoices = () => {
       )}
       <DataTable
         columns={invoiceColumns}
-        rows={filteredInvoices}
+        rows={visibleInvoices}
         loading={loading}
         page={page}
         pageSize={PAGE_SIZE}
         onPageChange={setPage}
         emptyIcon={FileText}
-        emptyTitle={invoiceSearchTerm ? `No matching invoice or sale found for "${invoiceSearchTerm}".` : 'No tax invoices found'}
-        emptyHint={invoiceSearchTerm ? '' : 'Try switching filters to "All-Time" or click "New Invoice Checkout" to generate fresh sales receipts.'}
+        emptyTitle={invoiceSearchTerm ? `No matching ${invoiceTypeFilter === 'All' ? 'invoice' : invoiceTypeFilter.toLowerCase() + ' invoice'} found for "${invoiceSearchTerm}".` : `No ${invoiceTypeFilter === 'All' ? '' : invoiceTypeFilter.toLowerCase() + ' '}invoices found`}
+        emptyHint={invoiceSearchTerm ? 'Try another invoice number, customer, or product search.' : filterPreset !== 'all' ? 'Try switching the date filter to All-Time.' : 'Click another invoice type above or create a new invoice checkout.'}
         maxTableHeight="65vh"
         enablePageJump
       />

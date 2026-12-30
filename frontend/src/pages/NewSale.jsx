@@ -120,6 +120,7 @@ const NewSale = () => {
   ========================================================= */
 
   const [manualInvoiceNumber, setManualInvoiceNumber] = useState('');
+  const [invoiceAvailability, setInvoiceAvailability] = useState('');
   const [printPopup, setPrintPopup] = useState(null);
 
   const [customers, setCustomers] = useState([]);
@@ -200,6 +201,28 @@ const NewSale = () => {
   useEffect(() => {
     if (errorMsg) toast.error(errorMsg, { id: 'api-error' });
   }, [errorMsg]);
+
+  useEffect(() => {
+    const invoiceNumber = manualInvoiceNumber.trim();
+    if (!invoiceNumber) {
+      setInvoiceAvailability('');
+      return undefined;
+    }
+    setInvoiceAvailability('checking');
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await api.get('/api/sales/invoice-number-availability', { params: { invoiceNumber } });
+        if (!cancelled) setInvoiceAvailability(response.data?.available ? 'available' : 'taken');
+      } catch {
+        if (!cancelled) setInvoiceAvailability('error');
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [manualInvoiceNumber]);
 
   /* =========================================================
      LOAD DATA
@@ -1802,6 +1825,7 @@ if (invalidDate) {
                 <input
                   type="text"
                   value={manualInvoiceNumber}
+                  maxLength={100}
                   onChange={(e) =>
                     setManualInvoiceNumber(
                       e.target.value
@@ -1812,6 +1836,10 @@ if (invalidDate) {
                 />
 
               </div>
+              {invoiceAvailability === 'checking' && <p role="status" className="mt-2 text-xs font-semibold text-slate-500">Checking invoice number…</p>}
+              {invoiceAvailability === 'available' && <p role="status" className="mt-2 text-xs font-bold text-emerald-700">Invoice number is available.</p>}
+              {invoiceAvailability === 'taken' && <p role="alert" className="mt-2 text-xs font-bold text-rose-700">This invoice number is already in use. Choose another number.</p>}
+              {invoiceAvailability === 'error' && <p role="status" className="mt-2 text-xs font-semibold text-amber-700">Could not check right now. The server will still check before saving.</p>}
 
             </div>
 

@@ -360,8 +360,10 @@ const InvoiceDetails = () => {
     !['Paid', 'Settled'].includes(String(item.status || '').trim())
   );
   const remainingInstallmentCount = Number(
-    isRevisedInstallmentPlan && invoiceSnapshot.remainingInstallmentCount !== undefined && invoiceSnapshot.remainingInstallmentCount !== null
+    invoiceSnapshot.remainingInstallmentCount !== undefined && invoiceSnapshot.remainingInstallmentCount !== null
       ? invoiceSnapshot.remainingInstallmentCount
+      : isRevisedInstallmentPlan && invoiceSnapshot.duration !== undefined && invoiceSnapshot.duration !== null
+      ? invoiceSnapshot.duration
       : isRevisedInstallmentPlan && activePlanInstallments.length
         ? unpaidActiveInstallments.length
       : invoiceSnapshot.duration ??

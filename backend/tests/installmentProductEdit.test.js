@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const Plan = require('../models/InstallmentPlan');
 const Sale = require('../models/Sale');
 const Customer = require('../models/Customer');
+const Book = require('../models/Book');
 const Product = require('../models/Product');
 const Installment = require('../models/Installment');
 const Payment = require('../models/Payment');
@@ -115,4 +116,33 @@ test('product corrections preserve collections and revise stock, invoice and unp
     assert.deepEqual(update.update, { $set: { customer: newId } });
   }
   assert.deepEqual(products.map((product) => product.quantity), [5, 4]);
+  mock(Book, 'exists', async (filter) => {
+    assert.deepEqual(filter, { _id: newId, shopId: 'shop' }); return true;
+  });
+  const combinedRequest = { shopId: 'shop', params: { id: 'plan' }, body: {
+    duration: 4, markupPercentage: 10, downPayment: 25, totalBalanceDiscount: 5,
+    bookId: newId, firstDueDate: '2027-02-15',
+    unpaidSchedule: [
+      { amount: 30, dueDate: '2027-02-15' },
+      { amount: 35, dueDate: '2027-03-15' },
+      { amount: 40, dueDate: '2027-04-15' },
+    ],
+  } };
+  const wrongTotal = response();
+  const priorWrites = writes;
+  await reviseInstallmentPlan({ ...combinedRequest, body: { ...combinedRequest.body, unpaidSchedule: [{ amount: 1, dueDate: '2027-01-01' }] } }, wrongTotal);
+  assert.equal(wrongTotal.code, 400);
+  assert.equal(writes, priorWrites);
+  const combined = response();
+  await reviseInstallmentPlan(combinedRequest, combined);
+  assert.equal(combined.code, 200);
+  assert.equal(sale.downPayment, 25);
+  assert.equal(plan.downPayment, 25);
+  assert.equal(sale.totalWithMarkup, 165);
+  assert.equal(plan.balanceDiscount, 5);
+  assert.equal(plan.remainingBalance, 105);
+  assert.equal(sale.book, newId);
+  assert.deepEqual(schedule.filter((row) => !row.paidAmount).map((row) => row.amount), [30, 35, 40]);
+  assert.equal(schedule.filter((row) => !row.paidAmount)[0].dueDate.toISOString().slice(0, 10), '2027-02-15');
+  assert.equal(plan.revisions.at(-1).downPayment, 20);
 });

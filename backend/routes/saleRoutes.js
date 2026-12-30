@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 
 const {
+  checkInvoiceNumberAvailability,
   getSales,
   getSaleById,
   receiveCashSalePayment,
@@ -20,6 +21,7 @@ router.route('/')
   .get(protect, getSales)
   .post(protect, createSale);
 
+router.get('/invoice-number-availability', protect, checkInvoiceNumberAvailability);
 router.put('/bulk-book', protect, bulkUpdateSalesBook);
 router.put('/:id/book', protect, updateSaleBook);
 router.post('/:id/cash-payments', protect, receiveCashSalePayment);

@@ -1,5 +1,8 @@
 import DateInput from '../components/DateInput';
-import React, { useState, useEffect } from 'react';
+import SalePlanEditor from '../components/SalePlanEditor';
+import SaleProductPicker from '../components/SaleProductPicker';
+import SaleEditDialogs from '../components/SaleEditDialogs';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import api from '../utils/api';
 import toast from 'react-hot-toast';
@@ -32,13 +35,26 @@ const EditSale = () => {
   const [products, setProducts] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [customerSearch, setCustomerSearch] = useState('');
+  const [invoiceAvailability, setInvoiceAvailability] = useState('');
   const [customerDetails, setCustomerDetails] = useState(null);
   const [loadingCustomerDetails, setLoadingCustomerDetails] = useState(false);
   const [cashItems, setCashItems] = useState([]);
   const [installmentPlan, setInstallmentPlan] = useState(null);
+  const [originalSale, setOriginalSale] = useState(null);
+  const [planRows, setPlanRows] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [books, setBooks] = useState([]);
+  const [bookId, setBookId] = useState('');
+  const [planDiscount, setPlanDiscount] = useState(0);
+  const [initialAmount, setInitialAmount] = useState(0);
+  const [unpaidSchedule, setUnpaidSchedule] = useState(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [editingReceipt, setEditingReceipt] = useState(null);
+  const [savingReceipt, setSavingReceipt] = useState(false);
   const [hasInstallmentPaymentHistory, setHasInstallmentPaymentHistory] = useState(false);
   const [originalSaleDateTime, setOriginalSaleDateTime] = useState('');
   const [formData, setFormData] = useState({
+    invoiceNumber: '',
     customerName: '',
     customerId: '',
     customerRef: '',
@@ -66,11 +82,13 @@ const EditSale = () => {
     const loadData = async () => {
       try {
         setFetching(true);
-        const [prodRes, customerRes, saleRes] = await Promise.all([
+        const [prodRes, customerRes, saleRes, booksRes] = await Promise.all([
           api.get('/api/products'),
           api.get('/customers'),
           api.get(`/api/sales/${id}`),
+          api.get('/api/books'),
         ]);
+        setBooks(booksRes.data?.data || []);
 
         if (prodRes.data && prodRes.data.success) {
           setProducts(prodRes.data.data);
@@ -81,6 +99,8 @@ const EditSale = () => {
         if (saleRes.data && saleRes.data.success) {
           const saleResponse = saleRes.data.data;
           const s = saleResponse.sale || saleResponse;
+          setOriginalSale(s);
+          setBookId(s.book?._id || s.book || '');
           setOriginalSaleDateTime(s.saleDate || s.createdAt || '');
           if (s.paymentType === 'Installment' && saleResponse.plan?._id) {
             let planData = {};
@@ -92,6 +112,11 @@ const EditSale = () => {
             }
             const currentPlan = planData.plan || saleResponse.plan;
             setInstallmentPlan(currentPlan);
+            const rows = planData.installments || saleResponse.installments || [];
+            setPlanRows(rows);
+            setPayments(planData.payments || []);
+            setPlanDiscount(Number(currentPlan.balanceDiscount || 0));
+            setInitialAmount(Number(currentPlan.initialInstallmentPaidAmount || 0));
             setHasInstallmentPaymentHistory(
               (Array.isArray(planData.payments) && planData.payments.length > 0) ||
               (Array.isArray(saleResponse.installments) && saleResponse.installments.some((item) => Number(item.paidAmount || 0) > 0)) ||
@@ -116,6 +141,7 @@ const EditSale = () => {
             purchasePriceAtSale: Number(item.purchasePriceAtSale ?? item.product?.purchasePrice ?? 0),
           })));
           setFormData({
+            invoiceNumber: s.saleId || '',
             customerName: s.customer?.fullName || '',
             customerId: s.customer?.customerId || '',
             customerRef: s.customer?._id || '',
@@ -156,11 +182,36 @@ const EditSale = () => {
     return () => { cancelled = true; };
   }, [formData.customerRef]);
 
+  useEffect(() => {
+    const invoiceNumber = formData.invoiceNumber.trim();
+    if (!invoiceNumber) {
+      setInvoiceAvailability('');
+      return undefined;
+    }
+    setInvoiceAvailability('checking');
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await api.get('/api/sales/invoice-number-availability', {
+          params: { invoiceNumber, excludeSaleId: id },
+        });
+        if (!cancelled) setInvoiceAvailability(response.data?.available ? 'available' : 'taken');
+      } catch {
+        if (!cancelled) setInvoiceAvailability('error');
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [formData.invoiceNumber, id]);
+
   // =====================================================
   // FORM HANDLERS
   // =====================================================
   const handleChange = (e) => {
     const { name, value } = e.target;
+    if (name === 'saleDate') setUnpaidSchedule(null);
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -196,7 +247,7 @@ const EditSale = () => {
     }));
   };
 
-  const getEditedSaleDateTime = () => {
+  const getEditedSaleDateTime = useCallback(() => {
     if (!formData.saleDate) return null;
     const originalDate = originalSaleDateTime ? new Date(originalSaleDateTime) : null;
     const timePart = originalDate && !Number.isNaN(originalDate.getTime())
@@ -204,7 +255,7 @@ const EditSale = () => {
       : '12:00:00';
     const editedDate = new Date(`${formData.saleDate}T${timePart}`);
     return Number.isNaN(editedDate.getTime()) ? null : editedDate.toISOString();
-  };
+  }, [formData.saleDate, originalSaleDateTime]);
 
   const updateCashItem = (index, field, value) => {
     setCashItems((currentItems) => currentItems.map((item, itemIndex) =>
@@ -240,7 +291,7 @@ const EditSale = () => {
   const installmentMarkupBase = formData.treatDownPaymentAsFirstInstallment
     ? Math.max(0, finalTotal - Number(formData.downPayment || 0))
     : finalTotal;
-  const installmentMarkup = installmentMarkupBase * Number(formData.markupPercentage || 0) / 100;
+  const installmentMarkup = Math.round(installmentMarkupBase * Number(formData.markupPercentage || 0)) / 100;
   const installmentFinancedBalance = formData.treatDownPaymentAsFirstInstallment
     ? installmentMarkupBase + installmentMarkup
     : Math.max(0, finalTotal + installmentMarkup - Number(formData.downPayment || 0));
@@ -256,12 +307,110 @@ const EditSale = () => {
       existingPlanDiscount -
       Number(installmentPlan?.remainingBalance || 0)
   );
-  const netInstallmentTotal = Math.max(
+  const netInstallmentTotal = Math.round(Math.max(
     0,
-    installmentTotalPayable - existingPlanDiscount
-  );
+    installmentTotalPayable - Number(planDiscount || 0)
+  ) * 100) / 100;
 
-  const handleSubmit = async (e) => {
+  const receivedAfterEdit = amountReceivedBeforeRevision
+    + Number(formData.downPayment || 0) - Number(installmentPlan?.downPayment || 0)
+    + Number(initialAmount || 0) - Number(installmentPlan?.initialInstallmentPaidAmount || 0);
+  const revisedBalance = Math.round((netInstallmentTotal - receivedAfterEdit) * 100) / 100;
+  const paymentEntriesByInstallment = new Map();
+  payments.filter((payment) => Number(payment.planRevision || 0) === Number(installmentPlan?.revisionNumber || 0))
+    .forEach((payment) => {
+      const paymentInstallmentNumber = Number(
+        payment.installment?.installmentNumber || payment.currentInstallmentNumber || payment.installmentNumber || 0
+      );
+      const addEntry = (installmentNumber, amount) => {
+        if (!Number.isFinite(installmentNumber) || installmentNumber <= 0 || Number(amount || 0) <= 0) return;
+        const entries = paymentEntriesByInstallment.get(installmentNumber) || [];
+        entries.push(Number(amount));
+        paymentEntriesByInstallment.set(installmentNumber, entries);
+      };
+      const allocations = Array.isArray(payment.allocations) ? payment.allocations : [];
+      if (payment.balanceReductionOnly) {
+        addEntry(paymentInstallmentNumber, payment.balanceReductionAmount || payment.amount);
+      } else if (allocations.length > 0) {
+        allocations.forEach((allocation) => addEntry(
+          Number(allocation.installmentNumber ?? allocation.installment?.installmentNumber), allocation.amount
+        ));
+        const extraAmount = Number(payment.balanceReductionAmount || 0);
+        if (extraAmount > 0) addEntry(paymentInstallmentNumber || Number(allocations[0]?.installmentNumber || 0), extraAmount);
+      } else {
+        addEntry(paymentInstallmentNumber, payment.amount);
+      }
+    });
+  const paidInstallments = planRows.filter((row) => !row.isRevisionCredit).map((row) => {
+    const installmentNumber = Number(row.installmentNumber);
+    const paymentEntries = paymentEntriesByInstallment.get(installmentNumber) || [];
+    const initialPayment = formData.treatDownPaymentAsFirstInstallment
+      ? Number(formData.downPayment || 0)
+      : Number(initialAmount || 0);
+    const canIncludeInitialPayment = installmentNumber === 1 && initialPayment > 0 &&
+      (formData.treatDownPaymentAsFirstInstallment || installmentPlan?.initialPaymentType === 'FirstInstallment');
+    const displayPaidAmount = paymentEntries.length > 0
+      ? paymentEntries.reduce((sum, amount) => sum + amount, canIncludeInitialPayment ? initialPayment : 0)
+      : Number(row.paidAmount || 0);
+    return { ...row, displayPaidAmount: Math.round(displayPaidAmount * 100) / 100 };
+  }).filter((row) => row.paidAmount > 0.005 || ['Paid', 'Settled'].includes(String(row.status || '')));
+  const unpaidInstallments = planRows.filter((row) => !row.isRevisionCredit &&
+    Number(row.remainingAmount ?? row.amount ?? 0) > 0.005 && !['Paid', 'Settled'].includes(row.status));
+  const paidRowCount = paidInstallments.length;
+  const paidNumbersKey = paidInstallments.map((row) => Number(row.installmentNumber)).join(',');
+  const unpaidCount = revisedBalance > 0 ? Math.max(1, Number(formData.installmentDuration || 0) - paidRowCount) : 0;
+  const makeSchedule = useCallback(() => {
+    if (!installmentPlan) return;
+    const monthlyRows = [...planRows].filter((row) => !row.isRevisionCredit &&
+      (!formData.treatDownPaymentAsFirstInstallment || Number(row.installmentNumber) > 1))
+      .sort((a, b) => Number(a.installmentNumber) - Number(b.installmentNumber));
+    const nextUnpaid = monthlyRows.find((row) => Number(row.remainingAmount || 0) > 0.005 && !['Paid', 'Settled'].includes(row.status));
+    const lastMonthly = monthlyRows[monthlyRows.length - 1];
+    const start = new Date(nextUnpaid?.dueDate || lastMonthly?.dueDate || installmentPlan?.firstDueDate || originalSaleDateTime);
+    if (!nextUnpaid && lastMonthly?.dueDate) {
+      const day = start.getDate();
+      start.setDate(1); start.setMonth(start.getMonth() + 1);
+      start.setDate(Math.min(day, new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()));
+    }
+    const editedSaleDate = new Date(getEditedSaleDateTime());
+    start.setTime(start.getTime() + editedSaleDate.getTime() - new Date(originalSaleDateTime).getTime());
+    if (Number.isNaN(start.getTime()) || revisedBalance < 0 || !Number.isInteger(unpaidCount) || unpaidCount > 36) {
+      setUnpaidSchedule(null); return;
+    }
+    const cents = Math.round(revisedBalance * 100);
+    const share = unpaidCount ? Math.floor(cents / unpaidCount) : 0;
+    const usedNumbers = new Set(paidNumbersKey.split(',').filter(Boolean).map(Number));
+    let nextNumber = 1;
+    setUnpaidSchedule(Array.from({ length: unpaidCount }, (_, index) => {
+      while (usedNumbers.has(nextNumber)) nextNumber += 1;
+      const installmentNumber = nextNumber++;
+      usedNumbers.add(installmentNumber);
+      const date = new Date(start);
+      date.setDate(1); date.setMonth(date.getMonth() + index);
+      const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+      date.setDate(Math.min(start.getDate(), lastDay));
+      return { installmentNumber, amount: (index === unpaidCount - 1 ? cents - share * index : share) / 100,
+        dueDate: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` };
+    }));
+  }, [installmentPlan, planRows, formData.treatDownPaymentAsFirstInstallment, originalSaleDateTime,
+    getEditedSaleDateTime, revisedBalance, unpaidCount, paidNumbersKey]);
+
+  useEffect(() => { makeSchedule(); }, [makeSchedule]);
+
+  const saveReceipt = async () => {
+    try {
+      setSavingReceipt(true);
+      await api.put(`/api/payments/${editingReceipt._id}`, { amount: Number(editingReceipt.amount), paymentDate: editingReceipt.paymentDate });
+      const response = await api.get(`/api/installments/${installmentPlan._id}`);
+      const data = response.data.data;
+      setInstallmentPlan(data.plan); setPlanRows(data.installments || []); setPayments(data.payments || []);
+      setEditingReceipt(null); setUnpaidSchedule(null);
+      toast.success('Payment corrected. Balance preview updated.');
+    } catch (error) { toast.error(error.response?.data?.message || 'Could not edit this payment.'); }
+    finally { setSavingReceipt(false); }
+  };
+
+  const handleSubmit = async (e, confirmed = false) => {
     e.preventDefault();
     setErrorMsg('');
     setIsSaving(true);
@@ -295,8 +444,8 @@ const EditSale = () => {
     }
 
     try {
-      if (hasInstallmentPaymentHistory && formData.paymentType === 'Installment' && installmentPlan?._id) {
-        const duration = Number(installmentPlan.selectedDuration || installmentPlan.invoiceSnapshot?.selectedDuration || formData.installmentDuration);
+      if (formData.paymentType === 'Installment' && installmentPlan?._id) {
+        const duration = Number(formData.installmentDuration);
         if (!Number.isInteger(duration) || duration < 1 || duration > 36) {
           throw new Error('Plan duration must be a whole number from 1 to 36 months.');
         }
@@ -304,11 +453,24 @@ const EditSale = () => {
         if (!saleDate) {
           throw new Error('Enter a valid sale date.');
         }
+        if (revisedBalance < 0) throw new Error('Received payments exceed the revised deal. Resolve the excess payment before saving.');
+        if (Number(formData.downPayment) > finalTotal) throw new Error('Down payment cannot exceed the product total.');
+        if (unpaidSchedule && (unpaidSchedule.length !== unpaidCount ||
+          unpaidSchedule.reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0) !== Math.round(revisedBalance * 100))) {
+          throw new Error('Recalculate the schedule or adjust its amounts to match the remaining balance.');
+        }
+        if (!confirmed) { setReviewing(true); setIsSaving(false); return; }
 
         const response = await api.put(`/api/installments/${installmentPlan._id}/revise`, {
+          invoiceNumber: formData.invoiceNumber.trim(),
           duration,
           saleDate,
           customer: formData.customerRef,
+          bookId: bookId || null,
+          downPayment: Number(formData.downPayment || 0),
+          initialInstallmentPaidAmount: Number(initialAmount || 0),
+          totalBalanceDiscount: Number(planDiscount || 0),
+          ...(unpaidSchedule ? { unpaidSchedule } : {}),
           markupPercentage: Number(formData.markupPercentage || 0),
           items: cashItems.map((item) => ({
             product: item.product,
@@ -325,6 +487,7 @@ const EditSale = () => {
 
       const payload = formData.paymentType === 'Cash'
         ? {
+            invoiceNumber: formData.invoiceNumber.trim(),
             paymentType: 'Cash',
             customer: formData.customerRef || null,
             saleDate: formData.saleDate ? new Date(`${formData.saleDate}T12:00:00`).toISOString() : null,
@@ -337,6 +500,7 @@ const EditSale = () => {
             })),
           }
         : {
+        invoiceNumber: formData.invoiceNumber.trim(),
         product: cashItems[0].product,
         quantity: Number(cashItems[0].quantity),
         unitPrice: Number(cashItems[0].unitPrice),
@@ -445,7 +609,7 @@ const EditSale = () => {
                 </div>
 
                 <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-white">
-                  Edit Sale Transaction
+                  Edit Complete Sale
                 </h1>
               </div>
             </div>
@@ -482,12 +646,22 @@ const EditSale = () => {
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-7 shadow-sm space-y-5">
 
+            <div className="space-y-2">
+              <label htmlFor="edit-invoice-number" className="block text-xs font-black text-slate-700">Invoice number</label>
+              <input id="edit-invoice-number" name="invoiceNumber" type="text" required maxLength={100} value={formData.invoiceNumber} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 sm:max-w-md" />
+              <p className="text-[11px] text-slate-500">Invoice number must be unique within this shop.</p>
+              {invoiceAvailability === 'checking' && <p role="status" className="text-xs font-semibold text-slate-500">Checking invoice number…</p>}
+              {invoiceAvailability === 'available' && <p role="status" className="text-xs font-bold text-emerald-700">Invoice number is available.</p>}
+              {invoiceAvailability === 'taken' && <p role="alert" className="text-xs font-bold text-rose-700">This invoice number is already in use. Choose another number.</p>}
+              {invoiceAvailability === 'error' && <p role="status" className="text-xs font-semibold text-amber-700">Could not check right now. The server will still check before saving.</p>}
+            </div>
+
             {/* Search and verify the customer before changing the invoice. */}
-            <div className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
+            <div className="relative z-30 space-y-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
               <label htmlFor="edit-customer-search" className="block text-xs font-black text-slate-700">Search customer by name, ID, CNIC, phone or address</label>
-              <input id="edit-customer-search" type="search" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }} placeholder="Type to find the correct customer..." className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500" />
+              <input id="edit-customer-search" type="search" autoComplete="off" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }} placeholder="Type to find the correct customer..." className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500" />
               {customerSearch.trim() && (
-                <div className="max-h-72 space-y-2 overflow-y-auto" aria-label="Customer search results">
+                <div className="absolute left-4 right-4 top-[4.5rem] z-40 max-h-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl" aria-label="Customer search results">
                   <p role="status" className="text-xs text-slate-500">{matchingCustomers.length} customer(s) found</p>
                   {matchingCustomers.map((customer) => (
                     <button key={customer._id} type="button" onClick={() => handleCustomerChange({ target: { value: String(customer._id) } })} className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-blue-500 focus-visible:outline-blue-500">
@@ -565,15 +739,13 @@ const EditSale = () => {
                         <Trash2 className="h-3.5 w-3.5" /> Remove
                       </button>
                     </div>
-                    <select value={item.product} onChange={(event) => selectCashItemProduct(index, event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-800 outline-none focus:border-blue-500">
-                      <option value="">Select Inventory Product...</option>
-                      {products.map((product) => <option key={product._id} value={product._id}>{product.name} ({product.brand} {product.model}) — [Stock: {product.quantity}]</option>)}
-                    </select>
+                    <SaleProductPicker products={products} productId={item.product} selectedProductIds={cashItems.map((selectedItem) => selectedItem.product)}
+                      onSelect={(productId) => selectCashItemProduct(index, productId)} currency={settings?.currency || 'PKR'} />
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                       <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Quantity<input type="number" min="1" required value={item.quantity} onChange={(event) => updateCashItem(index, 'quantity', event.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-blue-500" /></label>
-                      <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Unit Cost<input type="number" min="0" required value={item.purchasePriceAtSale} onChange={(event) => updateCashItem(index, 'purchasePriceAtSale', event.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-emerald-500" /></label>
-                      <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Unit Selling Price<input type="number" min="0" required value={item.unitPrice} onChange={(event) => updateCashItem(index, 'unitPrice', event.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-blue-500" /></label>
-                      <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Product Discount<input type="number" min="0" value={item.discount} onChange={(event) => updateCashItem(index, 'discount', event.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-rose-600 outline-none focus:border-blue-500" /></label>
+                      <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Unit Cost<input type="number" min="0" step="0.01" required value={item.purchasePriceAtSale} onChange={(event) => updateCashItem(index, 'purchasePriceAtSale', event.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-emerald-500" /></label>
+                      <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Unit Selling Price<input type="number" min="0" step="0.01" required value={item.unitPrice} onChange={(event) => updateCashItem(index, 'unitPrice', event.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-blue-500" /></label>
+                      <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Product Discount<input type="number" min="0" step="0.01" value={item.discount} onChange={(event) => updateCashItem(index, 'discount', event.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-rose-600 outline-none focus:border-blue-500" /></label>
                     </div>
                   </div>
                 ))}
@@ -581,7 +753,7 @@ const EditSale = () => {
             )}
 
             {/* Payment Method Selector */}
-            {hasInstallmentPaymentHistory ? (
+            {installmentPlan ? (
               <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-black text-indigo-900">
                 Existing installment sale · {installmentPlan?.planId || 'Plan'}
               </div>
@@ -639,7 +811,7 @@ const EditSale = () => {
                     <>
                       <label htmlFor="saleDate" className="mb-2 block text-[10px] font-black uppercase tracking-wider text-slate-500">Sale date (editable)</label>
                       <DateInput id="saleDate" name="saleDate" type="date" required value={formData.saleDate} onChange={handleChange} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 sm:max-w-xs" />
-                      <p className="mt-1.5 text-[10px] font-semibold text-slate-500">The invoice date and installment due dates will shift to match the updated sale date. Recorded payment dates stay unchanged.</p>
+                      <p className="mt-1.5 text-[10px] font-semibold text-slate-500">Installment due dates are calculated automatically from the sale date. Receipt dates change only when you edit that payment.</p>
                     </>
                   ) : (
                     <>
@@ -648,11 +820,12 @@ const EditSale = () => {
                     </>
                   )}
                 </div>
-                {installmentPlan?._id && (
-                  <Link to={`/installments/${installmentPlan._id}`} className="inline-flex rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-black text-indigo-800 hover:bg-indigo-100">
-                    Manage plan duration, markup, and discounts in Installment Plan Details
-                  </Link>
-                )}
+                <SalePlanEditor plan={installmentPlan} formData={formData} onChange={handleChange}
+                  planDiscount={planDiscount} setPlanDiscount={setPlanDiscount} initialAmount={initialAmount} setInitialAmount={setInitialAmount}
+                  books={books} bookId={bookId} setBookId={setBookId} unpaidCount={unpaidCount} revisedBalance={revisedBalance}
+                  unpaidSchedule={unpaidSchedule} setUnpaidSchedule={setUnpaidSchedule} paidInstallments={paidInstallments}
+                  unpaidInstallments={unpaidInstallments}
+                  payments={payments} editReceipt={setEditingReceipt} />
               </div>
             )}
 
@@ -661,7 +834,7 @@ const EditSale = () => {
 
         {/* RIGHT COLUMN: STICKY SUMMARY & CALCULATOR */}
         <div className="space-y-6">
-          <div className="bg-gradient-to-b from-[#080d1b] via-[#0b1020] to-[#060913] border border-white/[0.08] rounded-3xl p-6 text-white shadow-2xl shadow-blue-950/30 space-y-6 sticky top-24">
+          <div className="bg-gradient-to-b from-[#080d1b] via-[#0b1020] to-[#060913] border border-white/[0.08] rounded-3xl p-6 text-white shadow-2xl shadow-blue-950/30 space-y-6 sticky top-8 lg:max-h-[calc(100vh-10rem)] lg:overflow-y-auto">
             
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
               <div className="flex items-center gap-2">
@@ -699,16 +872,16 @@ const EditSale = () => {
               <div className="border-t border-white/[0.08] pt-4 flex justify-between items-center">
                 <span className="text-sm font-black text-white">Net Total Payable</span>
                 <span className="text-lg font-black bg-gradient-to-r from-blue-400 to-violet-400 bg-clip-text text-transparent">
-                  {settings?.currency || 'PKR'} {(hasInstallmentPaymentHistory ? netInstallmentTotal : formData.paymentType === 'Installment' ? installmentTotalPayable : finalTotal).toLocaleString()}
+                  {settings?.currency || 'PKR'} {(installmentPlan ? netInstallmentTotal : formData.paymentType === 'Installment' ? installmentTotalPayable : finalTotal).toLocaleString()}
                 </span>
               </div>
 
               {formData.paymentType === 'Installment' && (
                 <div className="space-y-2 border-t border-white/[0.08] pt-3.5 text-xs text-slate-400">
-                  {hasInstallmentPaymentHistory && existingPlanDiscount > 0 && (
+                  {installmentPlan && Number(planDiscount) > 0 && (
                     <div className="flex justify-between">
                       <span>Previously applied plan discount</span>
-                      <span className="font-bold text-emerald-400">- {settings?.currency || 'PKR'} {existingPlanDiscount.toLocaleString()}</span>
+                      <span className="font-bold text-emerald-400">- {settings?.currency || 'PKR'} {Number(planDiscount).toLocaleString()}</span>
                     </div>
                   )}
                   <div className="flex justify-between">
@@ -718,9 +891,9 @@ const EditSale = () => {
                     </span>
                   </div>
                   <div className="flex justify-between text-sm font-black text-white pt-1">
-                    <span>{hasInstallmentPaymentHistory ? 'Revised Remaining Balance' : 'Financed Balance'}</span>
+                    <span>{installmentPlan ? 'Revised Remaining Balance' : 'Financed Balance'}</span>
                     <span className="text-indigo-400 font-black">
-                      {settings?.currency || 'PKR'} {(hasInstallmentPaymentHistory ? Math.max(0, netInstallmentTotal - amountReceivedBeforeRevision) : remaining).toLocaleString()}
+                      {settings?.currency || 'PKR'} {(installmentPlan ? Math.max(0, revisedBalance) : remaining).toLocaleString()}
                     </span>
                   </div>
                   {hasInstallmentPaymentHistory && (
@@ -748,7 +921,7 @@ const EditSale = () => {
               ) : (
                 <>
                   <Save className="w-4 h-4" />
-                  <span>{hasInstallmentPaymentHistory ? 'Update Plan & Invoice' : 'Update & Save Invoice'}</span>
+                  <span>{installmentPlan ? 'Review & Save Complete Sale' : 'Update & Save Invoice'}</span>
                 </>
               )}
             </button>
@@ -756,6 +929,15 @@ const EditSale = () => {
           </div>
         </div>
       </form>
+      <SaleEditDialogs reviewing={reviewing} closeReview={() => setReviewing(false)} isSaving={isSaving}
+        confirm={(event) => handleSubmit(event, true)} customerName={formData.customerName} unpaidCount={unpaidCount}
+        comparison={[
+          ['Deal after discount', Number(installmentPlan?.totalAmount || 0) - existingPlanDiscount, netInstallmentTotal],
+          ['Received', amountReceivedBeforeRevision, receivedAfterEdit],
+          ['Remaining', Number(installmentPlan?.remainingBalance || 0), revisedBalance],
+          ['Duration', Number(installmentPlan?.selectedDuration || installmentPlan?.duration || 0), Number(formData.installmentDuration)],
+        ]}
+        editingReceipt={editingReceipt} setEditingReceipt={setEditingReceipt} savingReceipt={savingReceipt} saveReceipt={saveReceipt} />
 
     </div>
   );
