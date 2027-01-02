@@ -104,6 +104,11 @@ const InvoiceDetails = () => {
           node.style.setProperty('font-size', '22pt', 'important');
           node.style.setProperty('font-weight', '900', 'important');
         });
+        measurementCopy.querySelectorAll('.invoice-imei-value').forEach((node) => {
+          node.style.setProperty('font-size', '14px', 'important');
+          node.style.setProperty('overflow-wrap', 'anywhere', 'important');
+          node.style.setProperty('word-break', 'break-all', 'important');
+        });
         measurementCopy.querySelectorAll('.invoice-printed-date').forEach((node) => {
           node.style.setProperty('font-size', '9pt', 'important');
           node.style.setProperty('font-weight', '900', 'important');
@@ -562,7 +567,7 @@ const InvoiceDetails = () => {
                     >
                       {invoiceProductDetailFields.map((field) => (
                         <div key={field.key} className="min-w-0 border-r border-slate-300 px-1 py-0.5 last:border-r-0">
-                          <p className="break-normal font-bold text-slate-900">
+                          <p className={`${field.key === 'imei' ? 'invoice-imei-value' : ''} break-normal font-bold text-slate-900`}>
                             {field.getValue(itemProduct, item, index) || '—'}
                           </p>
                         </div>
@@ -804,6 +809,12 @@ const InvoiceDetails = () => {
             margin-top: 1mm !important;
             font-size: 9pt !important;
             font-weight: 800 !important;
+          }
+
+          #printable-thermal-invoice .invoice-imei-value {
+            font-size: 14px !important;
+            overflow-wrap: anywhere !important;
+            word-break: break-all !important;
           }
 
           #printable-thermal-invoice img {

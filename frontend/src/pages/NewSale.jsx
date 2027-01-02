@@ -1789,14 +1789,14 @@ if (invalidDate) {
 
       <form
         onSubmit={handleSubmit}
-        className={`grid min-w-0 grid-cols-1 gap-4 sm:gap-6 ${isInstallmentSale ? 'xl:grid-cols-[minmax(0,1fr)_minmax(300px,340px)] xl:items-start xl:gap-5' : 'xl:grid-cols-[minmax(0,1fr)_400px]'}`}
+        className={`grid min-w-0 grid-cols-1 gap-4 sm:gap-6 ${isInstallmentSale ? 'lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)] lg:items-start lg:gap-5' : 'xl:grid-cols-[minmax(0,1fr)_400px]'}`}
       >
 
         {/* ===================================================
             LEFT COLUMN
         ==================================================== */}
 
-        <div className={`min-w-0 space-y-6 ${isInstallmentSale ? 'xl:space-y-5' : ''}`}>
+        <div className={`min-w-0 space-y-6 ${isInstallmentSale ? 'lg:space-y-5' : ''}`}>
 
           {/* =================================================
               INVOICE NUMBER
@@ -2974,9 +2974,9 @@ if (invalidDate) {
             RIGHT COLUMN
         ====================================================== */}
 
-        <div className={`min-w-0 space-y-6 ${isInstallmentSale ? 'xl:sticky xl:top-4' : ''}`}>
+        <div className={`min-w-0 space-y-6 ${isInstallmentSale ? 'lg:sticky lg:top-4' : ''}`}>
 
-          <div className={`min-w-0 bg-gradient-to-b from-[#080d1b] via-[#0b1020] to-[#060913] border border-white/[0.08] rounded-3xl p-4 sm:p-6 text-white shadow-2xl shadow-blue-950/30 space-y-5 ${isInstallmentSale ? 'flex h-[calc(100vh-8rem)] max-h-[calc(100vh-8rem)] min-h-0 flex-col overflow-hidden xl:rounded-2xl xl:p-5 xl:space-y-4' : 'overflow-hidden sticky top-24'}`}>
+          <div className={`min-w-0 bg-gradient-to-b from-[#080d1b] via-[#0b1020] to-[#060913] border border-white/[0.08] rounded-3xl p-4 sm:p-6 text-white shadow-2xl shadow-blue-950/30 space-y-5 ${isInstallmentSale ? 'flex h-[calc(100dvh-13rem)] max-h-[calc(100dvh-13rem)] min-h-0 flex-col overflow-hidden lg:rounded-2xl lg:p-5 lg:space-y-4' : 'overflow-hidden sticky top-24'}`}>
 
             {/* HEADER */}
 
